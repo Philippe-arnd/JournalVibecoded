@@ -11,6 +11,18 @@ import ErrorBoundary from './components/ErrorBoundary.jsx'
 initObservability()
 initOpenLens()
 
+// A tab opened before a deploy asks for route chunks whose hashed names are gone: reload once
+// to pick up the new index.html (the flag stops a reload loop if the network is really down).
+window.addEventListener('vite:preloadError', () => {
+  try {
+    if (sessionStorage.getItem('chunk_reload')) return
+    sessionStorage.setItem('chunk_reload', '1')
+  } catch {
+    return
+  }
+  window.location.reload()
+})
+
 // Register service worker
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
