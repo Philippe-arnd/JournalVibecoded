@@ -4,11 +4,9 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
 import './index.css'
 import { AuthProvider } from './contexts/AuthContext'
-import { initObservability } from './observability'
 import { initOpenLens } from './openlens'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 
-initObservability()
 initOpenLens()
 
 // A tab opened before a deploy asks for route chunks whose hashed names are gone: reload once
