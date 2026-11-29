@@ -1,15 +1,33 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext';
 import { entryService } from './services/entryService';
 import LandingView from './views/LandingView';
 import LoginView from './views/LoginView';
-import HomeView from './views/HomeView';
-import EntryCreationView from './views/EntryCreationView';
-import PrivacyPolicyView from './views/PrivacyPolicyView';
-import TermsOfServiceView from './views/TermsOfServiceView';
-import UpdatePasswordView from './views/UpdatePasswordView';
 import { Loader2 } from 'lucide-react';
+
+// The landing and login views stay in the main bundle (first paint of signed-out visitors).
+// Everything else is split out, so it is not parsed before the first render.
+const loadHomeView = () => import('./views/HomeView');
+const loadEntryCreationView = () => import('./views/EntryCreationView');
+const HomeView = lazy(loadHomeView);
+const EntryCreationView = lazy(loadEntryCreationView);
+const PrivacyPolicyView = lazy(() => import('./views/PrivacyPolicyView'));
+const TermsOfServiceView = lazy(() => import('./views/TermsOfServiceView'));
+const UpdatePasswordView = lazy(() => import('./views/UpdatePasswordView'));
+
+// A returning user lands straight on /home or /create: download that chunk while the session
+// is being fetched, instead of after it (which would add a round trip to the LCP).
+if (window.location.pathname === '/home') loadHomeView();
+if (window.location.pathname === '/create') loadEntryCreationView();
+
+function PageLoader() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-journal-50">
+      <Loader2 className="animate-spin text-journal-900" size={40} />
+    </div>
+  );
+}
 
 // Helper to calculate streak from entries
 function calculateStreak(entries) {
@@ -111,23 +129,22 @@ function App() {
 
   // Render Loading
   if (authLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-journal-50">
-        <Loader2 className="animate-spin text-journal-900" size={40} />
-      </div>
-    );
+    return <PageLoader />;
   }
 
   // Force password update if in recovery mode
   if (user && passwordRecoveryMode) {
     return (
-      <Routes>
-        <Route path="*" element={<UpdatePasswordView />} />
-      </Routes>
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route path="*" element={<UpdatePasswordView />} />
+        </Routes>
+      </Suspense>
     );
   }
 
   return (
+    <Suspense fallback={<PageLoader />}>
     <Routes>
       {/* Public Routes */}
       <Route path="/" element={user ? <Navigate to="/home" replace /> : <LandingView />} />
@@ -164,6 +181,7 @@ function App() {
         } 
       />
     </Routes>
+    </Suspense>
   );
 }
 
