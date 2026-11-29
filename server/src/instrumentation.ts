@@ -29,6 +29,11 @@ const O2_ORIGIN = (() => {
 })()
 
 if (enabled) {
+  // sdk-node >= 0.301 defaults the metrics and logs exporters to otlp, which
+  // posts to localhost:4318 (ECONNREFUSED in a loop). Only traces are wanted.
+  process.env.OTEL_METRICS_EXPORTER ??= 'none'
+  process.env.OTEL_LOGS_EXPORTER ??= 'none'
+
   // The exporter reads OTEL_EXPORTER_OTLP_TRACES_ENDPOINT / _HEADERS itself.
   const sdk = new NodeSDK({
     traceExporter: new OTLPTraceExporter(),
