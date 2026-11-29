@@ -3,11 +3,16 @@ import pg from "pg";
 import * as schema from "./schema";
 import "dotenv/config";
 import { sql } from "drizzle-orm";
+import { lens } from "../openlens";
 
 // Standard application connection (restricted user for RLS)
 const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
 });
+
+// OpenLens: queries, their time and the wait for a connection per route
+// (counts only, never the SQL). No-op without OpenLens or under tests.
+lens?.instrumentPg(pool);
 
 export const db = drizzle(pool, { schema });
 
@@ -15,6 +20,8 @@ export const db = drizzle(pool, { schema });
 const adminPool = new pg.Pool({
   connectionString: process.env.DATABASE_ADMIN_URL || process.env.DATABASE_URL,
 });
+
+lens?.instrumentPg(adminPool);
 
 export const adminDb = drizzle(adminPool, { schema });
 
