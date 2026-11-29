@@ -7,13 +7,6 @@ ARG VITE_API_URL
 ARG VITE_ENCRYPTION_KEY
 ENV VITE_API_URL=$VITE_API_URL
 ENV VITE_ENCRYPTION_KEY=$VITE_ENCRYPTION_KEY
-# OpenObserve RUM (public client token, baked into the browser bundle at build time)
-ARG VITE_OO_RUM_TOKEN
-ARG VITE_OO_APP_ID
-ARG VITE_OO_SERVICE_NAME
-ENV VITE_OO_RUM_TOKEN=$VITE_OO_RUM_TOKEN
-ENV VITE_OO_APP_ID=$VITE_OO_APP_ID
-ENV VITE_OO_SERVICE_NAME=$VITE_OO_SERVICE_NAME
 # OpenLens (public capture key, baked into the browser bundle at build time)
 ARG VITE_OPENLENS_HOST
 ARG VITE_OPENLENS_KEY
@@ -36,11 +29,6 @@ COPY --from=builder /app/dist /usr/share/nginx/html
 # Add custom nginx config if needed for SPA routing
 RUN echo "server { \
     listen 80; \
-    location /assets/ { \
-        root /usr/share/nginx/html; \
-        add_header Access-Control-Allow-Origin 'https://openobserve.philapps.com' always; \
-        add_header Vary Origin always; \
-    } \
     location / { \
         root /usr/share/nginx/html; \
         index index.html; \

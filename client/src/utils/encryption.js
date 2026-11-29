@@ -1,5 +1,4 @@
 import CryptoJS from 'crypto-js';
-import { reportError } from '../observability';
 
 const ENCRYPTION_KEY = import.meta.env.VITE_ENCRYPTION_KEY;
 
@@ -17,7 +16,6 @@ export const encrypt = (text) => {
     // A production build without the key used to store every entry in clear, silently.
     if (import.meta.env.PROD) {
       const error = new Error('VITE_ENCRYPTION_KEY is missing from this build: refusing to save unencrypted data.');
-      reportError(error, { encrypt: { reason: 'missing_key' } });
       throw error;
     }
     return text;
@@ -46,15 +44,13 @@ export const decrypt = (ciphertext, context) => {
     const originalText = bytes.toString(CryptoJS.enc.Utf8);
     
     if (!originalText && ciphertext.startsWith('U2FsdGVkX1')) {
-      console.error('Decryption failed: Result was empty. This usually means the encryption key is incorrect.');
-      reportError(new Error('Decryption failed: empty result'), { decrypt: { ...context, length: ciphertext.length } });
+      console.error('Decryption failed: Result was empty. This usually means the encryption key is incorrect.', context);
       return ciphertext;
     }
     
     return originalText || ciphertext;
   } catch (error) {
-    console.error('Decryption error:', error);
-    reportError(new Error(`Decryption error: ${error?.message}`), { decrypt: { ...context, length: ciphertext.length } });
+    console.error('Decryption error:', error, context);
     return ciphertext;
   }
 };

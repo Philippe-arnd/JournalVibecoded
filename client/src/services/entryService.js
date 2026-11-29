@@ -1,5 +1,4 @@
 import { encrypt, decrypt, CIPHERTEXT_PREFIX, hasEncryptionKey } from '../utils/encryption';
-import { reportError } from '../observability';
 
 const VITE_API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 const API_URL = `${VITE_API_URL}/api`;
@@ -107,10 +106,8 @@ function healPlaintextFields(serverEntries) {
 
     healing.add(serverEntry.id);
     apiRequest('/entries', { method: 'POST', body: JSON.stringify(body) })
-      .then(() => reportError(new Error('Re-encrypted plaintext fields'), {
-        heal: { entryId: serverEntry.id, fields: plaintextFields.join(',') },
-      }))
-      .catch((error) => reportError(error, { heal: { entryId: serverEntry.id, failed: true } }))
+      .then(() => console.warn('Re-encrypted plaintext fields', { entryId: serverEntry.id, fields: plaintextFields.join(',') }))
+      .catch((error) => console.error('Re-encryption failed', { entryId: serverEntry.id }, error))
       .finally(() => healing.delete(serverEntry.id));
   }
 }
