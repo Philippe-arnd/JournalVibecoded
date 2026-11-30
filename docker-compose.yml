@@ -54,7 +54,7 @@ services:
   # talks to it, over the internal network. First boot downloads the model (~500MB
   # for `small`), hence the long start_period.
   whisper:
-    image: onerahmet/openai-whisper-asr-webservice:v1.11.0
+    image: onerahmet/openai-whisper-asr-webservice:v2.0.1
     restart: always
     environment:
       - ASR_ENGINE=faster_whisper
