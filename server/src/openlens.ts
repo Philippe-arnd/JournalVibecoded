@@ -11,7 +11,7 @@
 // are never sent; route stats keep the route template (`/api/entries/:id`),
 // server errors carry the user id the browser SDK identifies with.
 import type { Request, RequestHandler, ErrorRequestHandler } from "express";
-import { OpenLens } from "./vendor/openlens-node.mjs";
+import { OpenLens } from "@openlens-obs/node";
 
 const host = (process.env.OPENLENS_HOST || process.env.VITE_OPENLENS_HOST || "").replace(/\/$/, "");
 const key = process.env.OPENLENS_KEY || process.env.VITE_OPENLENS_KEY;
