@@ -16,7 +16,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@openlens-obs/node": "^0.12.0",
+    "@openlens-obs/node": "^0.13.0",
     "better-auth": "^1.5.6",
     "cors": "^2.8.6",
     "dotenv": "^18.0.0",
