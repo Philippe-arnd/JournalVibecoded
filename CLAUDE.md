@@ -475,6 +475,7 @@ The client reports usage to OpenLens (`client/src/openlens.js`, https://openlens
 - Never send names, emails or content to OpenLens: ids, roles, plans and event names only.
 - Build-time config: `VITE_OPENLENS_HOST` and `VITE_OPENLENS_KEY` (a public capture key). Without them the SDK is not loaded.
 - The browser SDK is initialised by `client/src/openlens.js` itself (no `data-key`), to pass `traceOrigins` = the `VITE_API_URL` origin: API calls then carry `x-openlens-session`, allowed in the server's CORS.
+- Source maps: Vite builds them `hidden` (no `sourceMappingURL`); `client/Dockerfile` moves them to `/openlens-sourcemaps` (never served by nginx) with `RELEASE` and `HOST`, and `client/openlens-sourcemaps.sh` (nginx `/docker-entrypoint.d/`) uploads them at container start when `OPENLENS_SOURCEMAP_TOKEN` (OpenLens API token, write scope) is set in Coolify. Never serve the maps.
 - Server side (`server/src/openlens.ts`, SDK `@openlens-obs/node` from npm, an ES module loaded through `require(esm)`): route stats, runtime health, outgoing calls per host (Resend, Whisper) and server errors. `OPENLENS_HOST` / `OPENLENS_KEY` at runtime, defaulting to the `VITE_` values; off under tests. A route that catches its own error and answers 5xx must call `lensCapture(error, req)`. Release = first 7 chars of `SOURCE_COMMIT`, as in the browser. To update the SDK, bump `@openlens-obs/node` (Renovate does it).
 
 ## Database Backup Safety

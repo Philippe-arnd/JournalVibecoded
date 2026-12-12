@@ -86,6 +86,10 @@ services:
         - VITE_OPENLENS_HOST=${VITE_OPENLENS_HOST:-}
         - VITE_OPENLENS_KEY=${VITE_OPENLENS_KEY:-}
         - SOURCE_COMMIT=${SOURCE_COMMIT:-}
+    environment:
+      # OpenLens API token (write scope): uploads the bundle's source maps at start
+      # (client/openlens-sourcemaps.sh). Empty: nothing is uploaded.
+      - OPENLENS_SOURCEMAP_TOKEN=${OPENLENS_SOURCEMAP_TOKEN:-}
     restart: always
     depends_on:
       server:
