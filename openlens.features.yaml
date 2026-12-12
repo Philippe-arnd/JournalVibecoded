@@ -1,5 +1,9 @@
 # OpenLens feature map for Journal (https://openlens.philapps.com).
 # Kept current by the agents that change the app: see the rule in CLAUDE.md.
+# OpenLens gives an event the feature of its element (data-feature, nearest
+# ancestor), else the feature whose success event it is, else the first
+# feature whose route matches its path: a route only takes what no
+# data-feature claims.
 version: 1
 churn_after_days: 14
 # Journal has no user roles: every account is a plain user.
@@ -7,30 +11,58 @@ roles:
   - key: user
     match: ["user"]
 features:
+  - key: landing
+    name: Landing page and sign-in
+    purpose: Turns a visitor into a signed-in user.
+    area: Access
+    entry:
+      routes: ["/", "/login", "/signup"]
+    success: $identify
+    server: ["GET /api/auth/*"]
+    paths: ["client/src/views/LandingView.jsx", "client/src/views/LoginView.jsx", "client/src/contexts/AuthContext.jsx"]
   - key: write-entry
     name: Write the daily entry
     purpose: The core loop; users capture their day in a few sections.
+    area: Writing
     entry:
       routes: ["/create"]
       selectors: ['[data-feature="write-entry"]']
     success: entry_saved
+    requires: [landing]
+    server: ["POST /api/entries/"]
+    paths: ["client/src/views/EntryCreationView.jsx", "server/src/routes/entries.ts"]
   - key: voice-input
     name: Dictate by voice
+    area: Writing
     entry:
       selectors: ['[data-feature="voice-input"]']
     success: voice_transcribed
+    requires: [write-entry]
+    server: ["POST /api/transcribe/"]
+    paths: ["client/src/components/VoiceInputButton.jsx", "server/src/routes/transcribe.ts"]
+  # /home opens on the timeline: a visit there is reading past entries.
   - key: timeline
     name: Read past entries (timeline)
+    area: Reading
     entry:
+      routes: ["/home"]
       selectors: ['[data-feature="timeline"]']
     success: entry_opened
+    requires: [write-entry]
+    server: ["GET /api/entries/"]
+    paths: ["client/src/views/HomeView.jsx"]
   - key: calendar
     name: Browse by calendar
+    area: Reading
     entry:
       selectors: ['[data-feature="calendar"]']
     success: day_opened
+    requires: [write-entry]
   - key: insights
     name: Insights on past entries
+    area: Reading
     entry:
       selectors: ['[data-feature="insights"]']
     success: insights_viewed
+    requires: [write-entry]
+    paths: ["client/src/views/DailysInsights.jsx"]
