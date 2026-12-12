@@ -21,11 +21,21 @@ COPY . .
 ARG SOURCE_COMMIT
 ENV SOURCE_COMMIT=$SOURCE_COMMIT
 RUN npm run build
+# Source maps (vite.config.js builds them 'hidden'): out of the served directory,
+# with the release they belong to (the same 7 characters as __APP_RELEASE__) and
+# the OpenLens host; openlens-sourcemaps.sh uploads them when the container starts.
+RUN mkdir -p /sourcemaps \
+    && find dist -name '*.map' -exec mv {} /sourcemaps/ \; \
+    && printf '%.7s' "$SOURCE_COMMIT" > /sourcemaps/RELEASE \
+    && printf '%s' "$VITE_OPENLENS_HOST" > /sourcemaps/HOST
 
 # Production stage
 FROM nginx:alpine
 RUN apk add --no-cache curl
 COPY --from=builder /app/dist /usr/share/nginx/html
+COPY --from=builder /sourcemaps /openlens-sourcemaps
+COPY openlens-sourcemaps.sh /docker-entrypoint.d/40-openlens-sourcemaps.sh
+RUN chmod 755 /docker-entrypoint.d/40-openlens-sourcemaps.sh
 # SPA routing, plus /api/health proxied to the API's own /health, so an uptime
 # probe of the app address checks the API too and not just nginx (it got
 # index.html before). Docker's DNS (127.0.0.11) resolves `server` per request: a
