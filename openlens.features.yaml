@@ -66,3 +66,12 @@ features:
     success: insights_viewed
     requires: [write-entry]
     paths: ["client/src/views/DailysInsights.jsx"]
+  - key: install-app
+    name: Install the app (Web Install API)
+    purpose: Tells whether people want Journal as a desktop app; only shown on Edge/Chrome 158+ outside the installed window.
+    area: Access
+    entry:
+      selectors: ['[data-feature="install-app"]']
+    success: app_installed
+    requires: [landing]
+    paths: ["client/src/utils/useInstallApp.js"]
