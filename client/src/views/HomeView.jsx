@@ -1,4 +1,4 @@
-import { Plus, ChevronDown, Trash2, Edit2, Calendar as CalendarIcon, List, Settings, LogOut, Lock, X, ChevronLeft, ChevronRight, Sparkles, Loader2, Snowflake, Mic, Play, Square } from 'lucide-react';
+import { Plus, ChevronDown, Trash2, Edit2, Calendar as CalendarIcon, List, Settings, LogOut, Lock, X, ChevronLeft, ChevronRight, Sparkles, Loader2, Snowflake, Mic, Play, Square, Download } from 'lucide-react';
 import { TRANSCRIPTION_LANGUAGES, getTranscriptionLanguage, setTranscriptionLanguage } from '../utils/transcriptionLanguage';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useEffect, useRef, useState, useMemo } from 'react';
@@ -10,6 +10,7 @@ import DailysInsights from './DailysInsights';
 import PasswordInput from '../components/PasswordInput';
 import PasswordConfirmation from '../components/PasswordConfirmation';
 import { lensTrack } from '../openlens';
+import { useInstallApp } from '../utils/useInstallApp';
 
 // Helper for local YYYY-MM-DD
 const getLocalDateStr = (date) => {
@@ -521,6 +522,7 @@ function TimelineCard({ entry, onEdit, onDelete }) {
 
 function SettingsModal({ onClose, onSignOut }) {
   const { changePassword } = useAuth();
+  const { canInstall, install: installApp } = useInstallApp();
   const [showPasswordChange, setShowPasswordChange] = useState(false);
   const [transcriptionLanguage, setTranscriptionLanguageState] = useState(getTranscriptionLanguage);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -719,6 +721,22 @@ function SettingsModal({ onClose, onSignOut }) {
                   you mix languages, so pick one if you can.
                 </p>
               </div>
+
+              {canInstall && (
+                <div className="pt-6 border-t border-journal-50">
+                  <h3 className="text-xs font-bold text-journal-500 uppercase tracking-widest mb-4 flex items-center gap-2">
+                    <Download size={14} /> App
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={installApp}
+                    data-feature="install-app"
+                    className="w-full bg-journal-50 hover:bg-journal-100 text-journal-900 p-3 rounded-lg text-sm font-medium transition-colors"
+                  >
+                    Install Journal as an app
+                  </button>
+                </div>
+              )}
 
               <div className="pt-6 border-t border-journal-50">
                 <h3 className="text-xs font-bold text-journal-500 uppercase tracking-widest mb-4 flex items-center gap-2">
