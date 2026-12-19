@@ -1,7 +1,6 @@
 // Voice notes are stored apart from entries (see server/src/routes/entries.ts) and fetched one
 // at a time, only when the user presses play: the timeline never downloads audio.
-import { decrypt } from '../utils/encryption';
-import { encryptAudio, decryptAudio } from '../utils/audioCrypto';
+import { packAudio, unpackAudio } from '../utils/audioFormat';
 
 const VITE_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 const audioUrl = (date, field) =>
@@ -13,7 +12,7 @@ const cache = new Map();
 const key = (date, field) => `${date}|${field}`;
 
 export async function uploadSectionAudio(date, field, blob) {
-  const body = await encryptAudio(blob);
+  const body = await packAudio(blob);
   const response = await fetch(audioUrl(date, field), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/octet-stream' },
@@ -29,20 +28,8 @@ async function fetchSectionAudio(date, field) {
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Audio download failed (${response.status})`);
 
-  if ((response.headers.get('content-type') || '').includes('application/json')) {
-    // Recorded before binary storage: an encrypted data URL. Play it as is, and move it to
-    // the binary format in the background (the server then clears the old column).
-    const { legacy } = await response.json();
-    const dataUrl = decrypt(legacy, { field });
-    if (!dataUrl || !dataUrl.startsWith('data:')) return null;
-    fetch(dataUrl)
-      .then((r) => r.blob())
-      .then((blob) => uploadSectionAudio(date, field, blob))
-      .catch((error) => console.warn('Audio migration failed, retried next playback', error));
-    return dataUrl;
-  }
-
-  const blob = await decryptAudio(await response.arrayBuffer());
+  // The server decrypts and converts any stored format (legacy ones included) to this one.
+  const blob = unpackAudio(await response.arrayBuffer());
   return URL.createObjectURL(blob);
 }
 
