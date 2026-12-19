@@ -627,3 +627,5 @@ docker exec -it <pg-container> bash -c "pg_dump -U postgres journal > /tmp/backu
 - **Never modify docker-compose.yml port mappings**: Port mappings break Coolify routing. Use `docker-compose.override.yml` for local development only
 - **Origin consistency matters**: Use `http://localhost:5173` to avoid Better Auth cookie/origin issues
 - **Seeding is automatic**: The `seed:user` script runs on container start, recreating the test user for consistent credentials
+- **Renovate runs npm `<12`** (`constraints` in `renovate.json`): npm 12 refuses registry tarballs with `bundleDependencies` (`@tailwindcss/oxide-wasm32-wasi`) in `--package-lock-only`, so Tailwind lockfile updates fail with `EALLOWREMOTE` (npm/cli#9800). Remove it once npm/cli#9819 ships; never use `allow-remote=all`.
+- **`.trivyignore` is empty on purpose** (2026-12-19): add an entry only for a finding checked to be unexploitable, with the reason.
