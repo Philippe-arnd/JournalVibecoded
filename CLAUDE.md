@@ -537,7 +537,7 @@ old bundles open (and cached by the service worker) for days. So:
   the new one is healthy, but Traefik routes to it until Docker reports it dead (~2s refresh):
   closing the listeners at SIGTERM drops those requests (measured on Kanban: a 502 and a hang
   per deploy, coollabsio/coolify#8627). The API (`src/server.ts`, `src/lifecycle.ts`) serves
-  `SHUTDOWN_DRAIN_MS` (8s) more with `/health` at 503 and `Connection: close`, then stops
+  `SHUTDOWN_DRAIN_MS` (8s) more with `Connection: close` (`/health` stays 200: uptime probes would count a 503 as downtime), then stops
   accepting and lets open requests end (transcriptions, up to 20s more; 28s total, under
   Coolify's 30s kill; CMD uses `exec` so node gets the signal). The web container
   (`client/drain-entrypoint.sh`) keeps nginx up `SHUTDOWN_DRAIN_SECONDS` (8s), then sends it

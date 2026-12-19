@@ -39,11 +39,11 @@ describe('Server Health', () => {
 });
 
 describe('Server Health while draining', () => {
-    it('answers 503 and closes the connection after SIGTERM', async () => {
+    it('stays OK but closes the connection after SIGTERM', async () => {
         const { startDraining } = await import('../lifecycle');
         startDraining();
         const response = await request(app).get('/health');
-        expect(response.status).toBe(503);
+        expect(response.status).toBe(200);
         expect(response.headers.connection).toBe('close');
     });
 });
