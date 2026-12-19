@@ -10,6 +10,8 @@ async function applyRLS() {
             ALTER TABLE "entries" FORCE ROW LEVEL SECURITY;
             ALTER TABLE "milestones" ENABLE ROW LEVEL SECURITY;
             ALTER TABLE "milestones" FORCE ROW LEVEL SECURITY;
+            ALTER TABLE "entry_audio" ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE "entry_audio" FORCE ROW LEVEL SECURITY;
 
             -- Create policies idempotently
             DO $$ 
@@ -27,9 +29,25 @@ async function applyRLS() {
                     USING (user_id = current_setting('app.current_user_id', true)) 
                     WITH CHECK (user_id = current_setting('app.current_user_id', true));
                 END IF;
+
+                IF NOT EXISTS (SELECT 1 FROM pg_policy WHERE polname = 'entry_audio_isolation_policy') THEN
+                    CREATE POLICY entry_audio_isolation_policy ON "entry_audio"
+                    FOR ALL TO public
+                    USING (user_id = current_setting('app.current_user_id', true))
+                    WITH CHECK (user_id = current_setting('app.current_user_id', true));
+                END IF;
             END $$;
         `);
         console.log("[RLS] Policies applied successfully.");
+
+        // entry_audio is created by `drizzle-kit push` at boot. Default privileges normally give
+        // the app role access to new tables; grant explicitly in case they don't cover it.
+        const appUser = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL).username : "";
+        if (appUser) {
+            const quoted = '"' + decodeURIComponent(appUser).replace(/"/g, '""') + '"';
+            await adminDb.execute(sql.raw(`GRANT SELECT, INSERT, UPDATE, DELETE ON "entry_audio" TO ${quoted}`));
+            console.log("[RLS] entry_audio privileges granted to the app role.");
+        }
     } catch (error) {
         console.error("[RLS] Error applying policies:", error);
         // We don't use process.exit(1) to avoid blocking server startup

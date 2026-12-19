@@ -3,9 +3,10 @@ import { Mic, Square, Loader2, Play, Pause, RotateCcw } from 'lucide-react';
 import { transcribeAudio } from '../services/transcriptionService';
 import { getTranscriptionLanguage } from '../utils/transcriptionLanguage';
 import { lensTrack } from '../openlens';
+import { unlockAudioElement } from '../services/audioService';
 
 // Recording is capped at 60s client-side to keep audio payloads small
-// (stored as encrypted base64 alongside the entry text, see entryService.js)
+// (stored encrypted, apart from the entry text, see services/audioService.js)
 // and to bound the work handed to the transcription service.
 const MAX_RECORDING_SECONDS = 60;
 const AUDIO_MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
@@ -20,22 +21,16 @@ function pickAudioMimeType() {
   return AUDIO_MIME_CANDIDATES.find((candidate) => MediaRecorder.isTypeSupported(candidate));
 }
 
-function blobToBase64(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve(reader.result);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-}
-
 function formatTime(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
   const minutes = Math.floor(seconds / 60);
   return `${minutes}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 }
 
-export default function VoiceInputButton({ audioValue, onAudioChange, onTranscript }) {
+// `audioSrc`: a playable source already in memory (fresh take, or loaded earlier).
+// `hasStoredAudio` + `loadAudio()`: a saved recording, downloaded only when play is pressed.
+// `onAudioRecorded(blob)`: a new take; may reject if it could not be kept.
+export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, onAudioRecorded, onTranscript }) {
   const [status, setStatus] = useState('idle'); // idle | recording | processing | transcribing
   const [elapsed, setElapsed] = useState(0);
   const [errorMessage, setErrorMessage] = useState(null);
@@ -43,6 +38,10 @@ export default function VoiceInputButton({ audioValue, onAudioChange, onTranscri
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const hasAudio = !!audioSrc || !!hasStoredAudio;
+  // Set when play was pressed before the recording was downloaded: play once it arrives.
+  const playWhenReadyRef = useRef(false);
 
   const mediaRecorderRef = useRef(null);
   const streamRef = useRef(null);
@@ -80,7 +79,11 @@ export default function VoiceInputButton({ audioValue, onAudioChange, onTranscri
     setIsPlaying(false);
     setCurrentTime(0);
     setDuration(0);
-  }, [audioValue]);
+    if (audioSrc && playWhenReadyRef.current) {
+      playWhenReadyRef.current = false;
+      audioRef.current?.play().catch(() => setErrorMessage('Lecture impossible.'));
+    }
+  }, [audioSrc]);
 
   const stopRecording = useCallback(() => {
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
@@ -115,7 +118,7 @@ export default function VoiceInputButton({ audioValue, onAudioChange, onTranscri
         // can't reproduce, and transcription is the step that may fail or time out.
         setStatus('processing');
         try {
-          onAudioChange(await blobToBase64(blob));
+          await onAudioRecorded(blob);
         } catch {
           if (mountedRef.current) {
             setErrorMessage("Impossible d'enregistrer l'audio.");
@@ -162,9 +165,30 @@ export default function VoiceInputButton({ audioValue, onAudioChange, onTranscri
     }
   };
 
-  const togglePlayback = () => {
+  const togglePlayback = async () => {
     const el = audioRef.current;
-    if (!el) return;
+    if (!el || isLoadingAudio) return;
+    if (!audioSrc) {
+      // First press on a saved recording: download it now (iOS needs the element unlocked
+      // inside the tap, see unlockAudioElement), then play it when the source is set.
+      setErrorMessage(null);
+      unlockAudioElement(el);
+      playWhenReadyRef.current = true;
+      setIsLoadingAudio(true);
+      try {
+        const src = await loadAudio();
+        if (!src) {
+          playWhenReadyRef.current = false;
+          setErrorMessage('Enregistrement introuvable.');
+        }
+      } catch {
+        playWhenReadyRef.current = false;
+        if (mountedRef.current) setErrorMessage('Lecture impossible.');
+      } finally {
+        if (mountedRef.current) setIsLoadingAudio(false);
+      }
+      return;
+    }
     if (el.paused) el.play().catch(() => setErrorMessage('Lecture impossible.'));
     else el.pause();
   };
@@ -235,13 +259,13 @@ export default function VoiceInputButton({ audioValue, onAudioChange, onTranscri
   // format buttons. Every other state — including an error worth reading — needs a full
   // row, claimed via basis-full since the toolbar is flex-wrap. Transcription language
   // lives in Settings: it is a set-once preference, not a per-recording decision.
-  const compact = status === 'idle' && !audioValue && !errorMessage;
+  const compact = status === 'idle' && !hasAudio && !errorMessage;
 
   return (
     <div className={compact
       ? 'ml-auto flex items-center'
       : 'basis-full w-full flex flex-col gap-1.5 mt-2'}>
-      {status === 'idle' && !audioValue && (
+      {status === 'idle' && !hasAudio && (
         compact ? micButton : <div className="flex justify-end">{micButton}</div>
       )}
 
@@ -289,22 +313,25 @@ export default function VoiceInputButton({ audioValue, onAudioChange, onTranscri
         </div>
       )}
 
-      {status === 'idle' && audioValue && (
+      {status === 'idle' && hasAudio && (
         <div className="w-full flex items-center gap-1.5 min-h-[48px] px-2 rounded-2xl
           bg-journal-100 border border-journal-200">
           <button
             type="button"
             onClick={togglePlayback}
             aria-label={isPlaying ? 'Mettre en pause' : 'Écouter'}
+            disabled={isLoadingAudio}
             className="group shrink-0 flex items-center justify-center h-11 w-11
               touch-manipulation"
           >
             <span className="flex items-center justify-center h-9 w-9 rounded-full
               bg-journal-500 text-white group-hover:bg-journal-800 group-active:scale-95
               transition-all">
-              {isPlaying
-                ? <Pause size={15} className="fill-current" />
-                : <Play size={15} className="fill-current translate-x-[1px]" />}
+              {isLoadingAudio
+                ? <Loader2 size={15} className="animate-spin" />
+                : isPlaying
+                  ? <Pause size={15} className="fill-current" />
+                  : <Play size={15} className="fill-current translate-x-[1px]" />}
             </span>
           </button>
           <input
@@ -339,15 +366,15 @@ export default function VoiceInputButton({ audioValue, onAudioChange, onTranscri
         </div>
       )}
 
-      {audioValue && (
+      {hasAudio && (
         <audio
           ref={audioRef}
-          src={audioValue}
+          src={audioSrc || undefined}
           preload="metadata"
           className="hidden"
           onLoadedMetadata={handleLoadedMetadata}
           onTimeUpdate={(event) => setCurrentTime(event.target.currentTime)}
-          onPlay={() => setIsPlaying(true)}
+          onPlay={() => { if (audioSrc) setIsPlaying(true); }}
           onPause={() => setIsPlaying(false)}
           onEnded={() => { setIsPlaying(false); setCurrentTime(0); }}
         />

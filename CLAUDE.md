@@ -169,8 +169,21 @@ on Firefox and unreliable on Chrome Android (see #209).
 
 Flow: `VoiceInputButton` records → `POST /api/transcribe` → the Express route forwards
 the audio to the `whisper` container over the internal Docker network → text is inserted
-into the editor with a typewriter effect → audio and text are encrypted together on save,
-through the existing `saveEntry()` path.
+into the editor with a typewriter effect. The take itself is uploaded on its own, right away.
+
+**Audio storage** (`entry_audio` table, `services/audioService.js`, `utils/audioCrypto.js`):
+- One row per (user, day, section), binary (`bytea`), keyed by date so a take can be saved
+  before the entry row exists. Deleting an entry deletes that day's recordings.
+- The client encrypts the raw recording with WebCrypto AES-256-GCM (key = SHA-256 of
+  `VITE_ENCRYPTION_KEY`, MIME type inside the ciphertext): ~50 bytes of overhead, versus ~1.8x
+  for the old CryptoJS base64 data URLs. The server only sees opaque bytes.
+- `PUT/GET /api/entries/audio/:date/:section`. The list (`GET /api/entries`) never ships audio:
+  each entry carries `audioSections`, and a recording is downloaded only when play is pressed
+  (iOS: the `<audio>` element is unlocked with a silent clip inside the tap, see
+  `unlockAudioElement`).
+- Legacy recordings (encrypted data URLs in `entries.*_audio`) are served as JSON `{ legacy }`,
+  played as is, and migrated to `entry_audio` by the client on first playback; the PUT clears
+  the legacy column. `POST /api/entries` still accepts the legacy fields from older bundles.
 
 - The whisper container has **no auth of its own** and is never exposed publicly. The
   authenticated `/api/transcribe` route is the only way in, and it rate-limits per user

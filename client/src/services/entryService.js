@@ -49,6 +49,9 @@ function toClientEntry(serverEntry) {
         gratitude_audio: serverEntry.gratitudeAudio,
         ai_feedback: serverEntry.aiFeedback,
         ai_cited_entries: serverEntry.aiCitedEntries,
+        // Sections with a voice note. The recordings themselves are fetched on playback
+        // (services/audioService.js), never with the list.
+        audio_sections: serverEntry.audioSections || [],
         created_at: serverEntry.createdAt,
         updated_at: serverEntry.updatedAt
     };
