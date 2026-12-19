@@ -7,11 +7,19 @@ import transcribeRouter from "./routes/transcribe";
 import { lensRequests, lensErrors } from "./openlens";
 import { ALLOWED_ORIGINS } from "./origins";
 import { assertEncryptionConfigured } from "./crypto/entryCrypto";
+import { DRAIN_MS, isDraining, startDraining } from "./lifecycle";
 
 const app = express();
 
 app.set('trust proxy', true);
 app.disable('x-powered-by');
+
+// While draining (SIGTERM), close each connection after its response so no idle keep-alive
+// socket from Traefik is cut under a request at close time.
+app.use((_req, res, next) => {
+    if (isDraining()) res.set("Connection", "close");
+    next();
+});
 
 // API responses are JSON or audio bytes, never pages: nothing may sniff, frame or embed them.
 app.use((_req, res, next) => {
@@ -49,6 +57,7 @@ app.use("/api/auth", (req, res, next) => {
 });
 
 app.get("/health", (req, res) => {
+    if (isDraining()) return void res.status(503).send("Draining");
     res.status(200).send("OK");
 });
 
@@ -76,24 +85,29 @@ if (process.env.NODE_ENV !== "test") {
         console.log(`Server running on port ${PORT}`);
     });
 
-    // Deploys stop the old container with SIGTERM once traffic has moved to the new one.
-    // Finish what is in flight (a transcription takes up to ~20s) instead of cutting it:
-    // stop accepting, let open requests end, then exit. Hard exit after 25s, under the
-    // 30s stop grace period (docker-compose stop_grace_period / Coolify stop timeout).
+    // Deploys stop the old container with SIGTERM once the new one is healthy, but Traefik
+    // keeps routing here until Docker reports it dead (src/lifecycle.ts). So: keep serving for
+    // DRAIN_MS (/health at 503), then stop accepting, let open requests end (a transcription
+    // takes up to ~20s) and exit. Hard exit 20s after the drain: 28s total, under Coolify's
+    // 30s stop timeout. Ctrl-C (SIGINT, local dev) skips the drain.
     let stopping = false;
     const shutdown = (signal: string) => {
         if (stopping) return;
         stopping = true;
-        console.log(`${signal} received: draining connections`);
-        server.close(() => {
-            console.log("Server closed");
-            process.exit(0);
-        });
-        server.closeIdleConnections();
+        const drain = signal === "SIGTERM" ? DRAIN_MS : 0;
+        console.log(`${signal} received: serving ${drain}ms more, then draining connections`);
+        startDraining();
         setTimeout(() => {
-            console.warn("Drain timeout: exiting with requests still open");
-            process.exit(0);
-        }, 25_000).unref();
+            server.close(() => {
+                console.log("Server closed");
+                process.exit(0);
+            });
+            server.closeIdleConnections();
+            setTimeout(() => {
+                console.warn("Drain timeout: exiting with requests still open");
+                process.exit(0);
+            }, 20_000).unref();
+        }, drain);
     };
     process.on("SIGTERM", () => shutdown("SIGTERM"));
     process.on("SIGINT", () => shutdown("SIGINT"));
