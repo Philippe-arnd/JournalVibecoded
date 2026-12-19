@@ -14,7 +14,12 @@ import { useInstallApp } from '../utils/useInstallApp';
 import { loadSectionAudio, unlockAudioElement } from '../services/audioService';
 import { getLocalDateStr } from '../utils/date';
 
-// Helper for local YYYY-MM-DD
+const DETAIL_SECTIONS = [
+  ['Professional', 'professional_recap'],
+  ['Personal', 'personal_recap'],
+  ['Learning', 'learning_reflections'],
+  ['Gratitude', 'gratitude'],
+];
 
 export default function HomeView({ onStartNew, entries, onEdit, onDelete }) {
   const { signOut } = useAuth();
@@ -482,10 +487,9 @@ function TimelineCard({ entry, onEdit, onDelete }) {
               className="border-t border-journal-50"
             >
               <div className="p-6 space-y-8">
-                <SectionDetail title="Professional" content={entry.professional_recap} entryDate={entry.entry_date} audioField="professional_recap_audio" hasAudio={entry.audio_sections?.includes('professional_recap_audio')} />
-                <SectionDetail title="Personal" content={entry.personal_recap} entryDate={entry.entry_date} audioField="personal_recap_audio" hasAudio={entry.audio_sections?.includes('personal_recap_audio')} />
-                <SectionDetail title="Learning" content={entry.learning_reflections} entryDate={entry.entry_date} audioField="learning_reflections_audio" hasAudio={entry.audio_sections?.includes('learning_reflections_audio')} />
-                <SectionDetail title="Gratitude" content={entry.gratitude} entryDate={entry.entry_date} audioField="gratitude_audio" hasAudio={entry.audio_sections?.includes('gratitude_audio')} />
+                {DETAIL_SECTIONS.map(([title, field]) => (
+                  <SectionDetail key={field} title={title} content={entry[field]} entryDate={entry.entry_date} audioField={`${field}_audio`} hasAudio={entry.audio_sections?.includes(`${field}_audio`)} />
+                ))}
                 
                 <div className="flex justify-end gap-2 pt-6 border-t border-journal-50">
                   <button

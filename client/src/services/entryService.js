@@ -1,8 +1,8 @@
 import { readTimeline, writeTimeline } from '../utils/entryCache';
 import { getLocalDateStr } from '../utils/date';
+import { API_BASE_URL } from '../lib/apiUrl';
 
-const VITE_API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
-const API_URL = `${VITE_API_URL}/api`;
+const API_URL = `${API_BASE_URL}/api`;
 
 async function apiRequest(endpoint, options = {}) {
     const res = await fetch(`${API_URL}${endpoint}`, {
@@ -28,13 +28,9 @@ function toClientEntry(serverEntry) {
         user_id: serverEntry.userId,
         entry_date: serverEntry.entryDate,
         professional_recap: serverEntry.professionalRecap,
-        professional_recap_audio: serverEntry.professionalRecapAudio,
         personal_recap: serverEntry.personalRecap,
-        personal_recap_audio: serverEntry.personalRecapAudio,
         learning_reflections: serverEntry.learningReflections,
-        learning_reflections_audio: serverEntry.learningReflectionsAudio,
         gratitude: serverEntry.gratitude,
-        gratitude_audio: serverEntry.gratitudeAudio,
         ai_feedback: serverEntry.aiFeedback,
         ai_cited_entries: serverEntry.aiCitedEntries,
         // Sections with a voice note. The recordings themselves are fetched on playback

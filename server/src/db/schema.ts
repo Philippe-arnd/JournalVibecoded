@@ -83,10 +83,10 @@ export const entries = pgTable("entries", {
 }));
 
 // Voice notes, one row per (day, section). Stored apart from `entries` so listing entries never
-// reads audio, and as binary: the client encrypts the raw recording (AES-GCM) and the server only
-// ever sees opaque bytes. Keyed by date, not entry id, so a recording can be saved before the
-// entry row exists. Legacy recordings still live in entries.*_audio (encrypted base64 data URLs)
-// until they are re-recorded or migrated by the client on first playback.
+// reads audio, and as binary, sealed by the server (crypto/entryCrypto.ts, 0x81 | AES-256-GCM).
+// Keyed by date, not entry id, so a recording can be saved before the entry row exists. Legacy
+// recordings in entries.*_audio (encrypted base64 data URLs) are moved here by the boot migration
+// (scripts/migrate-encryption.ts) and read on the fly until then.
 export const entryAudio = pgTable("entry_audio", {
     id: uuid("id").defaultRandom().primaryKey(),
     userId: text("user_id").notNull().references(() => user.id),

@@ -4,7 +4,8 @@ import { entries, entryAudio } from "../db/schema";
 import { eq, and, desc, gte, getTableColumns, sql } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth";
 import { lensCapture } from "../openlens";
-import { sealText, openText, sealAudio, openAudio, legacyAudioToPacked } from "../crypto/entryCrypto";
+import { sealText, openText, sealAudio, openAudio, legacyAudioToPayload } from "../crypto/entryCrypto";
+import { TEXT_FIELDS, TEXT_COLUMNS, AUDIO_SECTIONS, AUDIO_SECTION_NAMES, isAudioSection, type AudioSection } from "../db/entryFields";
 
 const router = Router();
 
@@ -13,15 +14,9 @@ router.use(requireAuth);
 // Guards against runaway DB growth from voice-note recordings (client caps
 // recordings at 60s, this is a defense-in-depth backstop against a bypassed client).
 const MAX_AUDIO_FIELD_LENGTH = 2_000_000; // ~2M chars of encrypted base64 audio
-const AUDIO_FIELDS = [
-    "professional_recap_audio",
-    "personal_recap_audio",
-    "learning_reflections_audio",
-    "gratitude_audio",
-] as const;
 
 function findOversizedAudioField(body: any): string | null {
-    for (const field of AUDIO_FIELDS) {
+    for (const field of AUDIO_SECTION_NAMES) {
         if (typeof body[field] === "string" && body[field].length > MAX_AUDIO_FIELD_LENGTH) {
             return field;
         }
@@ -29,32 +24,21 @@ function findOversizedAudioField(body: any): string | null {
     return null;
 }
 
-// Legacy audio columns on `entries` (client-encrypted base64 data URLs), by client field name.
-const LEGACY_AUDIO_COLUMNS = {
-    professional_recap_audio: entries.professionalRecapAudio,
-    personal_recap_audio: entries.personalRecapAudio,
-    learning_reflections_audio: entries.learningReflectionsAudio,
-    gratitude_audio: entries.gratitudeAudio,
-} as const;
-type AudioSection = keyof typeof LEGACY_AUDIO_COLUMNS;
-// Same columns, by their key in the Drizzle table (for .set()).
-const LEGACY_AUDIO_KEYS: Record<AudioSection, string> = {
-    professional_recap_audio: "professionalRecapAudio",
-    personal_recap_audio: "personalRecapAudio",
-    learning_reflections_audio: "learningReflectionsAudio",
-    gratitude_audio: "gratitudeAudio",
-};
 // Encrypted recordings: 60s at 32kbps is ~240KB; generous for Safari's mp4/AAC.
 const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
-const isAudioSection = (value: unknown): value is AudioSection =>
-    typeof value === "string" && Object.prototype.hasOwnProperty.call(LEGACY_AUDIO_COLUMNS, value);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-// Every column but the audio ones: the list never ships recordings (they made GET /api/entries
-// several MB and the client decrypted all of them on each load). Each entry instead says which
-// sections have a recording (`audioSections`), fetched one at a time on playback.
-const { professionalRecapAudio, personalRecapAudio, learningReflectionsAudio, gratitudeAudio, ...LIST_COLUMNS } =
-    getTableColumns(entries);
+// Every column but the legacy audio ones: the list never ships recordings (they made GET
+// /api/entries several MB and the client decrypted all of them on each load). Each entry instead
+// says which sections have a recording (`audioSections`), fetched one at a time on playback.
+const ALL_COLUMNS = getTableColumns(entries);
+const LIST_COLUMNS = Object.fromEntries(
+    Object.entries(ALL_COLUMNS).filter(([key]) => !Object.values(AUDIO_SECTIONS).includes(key as any)),
+) as Omit<typeof ALL_COLUMNS, (typeof AUDIO_SECTIONS)[AudioSection]>;
+// Presence only, computed in SQL: the legacy values themselves never leave the database here.
+const LEGACY_PRESENCE = Object.fromEntries(
+    AUDIO_SECTION_NAMES.map((section) => [`legacy:${section}`, sql<boolean>`${ALL_COLUMNS[AUDIO_SECTIONS[section]]} IS NOT NULL`]),
+);
 
 async function listEntries(tx: any, userId: string, filter: { since?: Date | null; date?: string } = {}) {
     const where = and(
@@ -62,14 +46,8 @@ async function listEntries(tx: any, userId: string, filter: { since?: Date | nul
         filter.since ? gte(entries.updatedAt, filter.since) : undefined,
         filter.date ? eq(entries.entryDate, filter.date) : undefined,
     );
-    const rows = await tx.select({
-        ...LIST_COLUMNS,
-        // Presence only, computed in SQL: the values themselves never leave the database here.
-        legacyProfessional: sql<boolean>`${professionalRecapAudio} IS NOT NULL`,
-        legacyPersonal: sql<boolean>`${personalRecapAudio} IS NOT NULL`,
-        legacyLearning: sql<boolean>`${learningReflectionsAudio} IS NOT NULL`,
-        legacyGratitude: sql<boolean>`${gratitudeAudio} IS NOT NULL`,
-    }).from(entries).where(where).orderBy(desc(entries.entryDate));
+    const rows = await tx.select({ ...LIST_COLUMNS, ...LEGACY_PRESENCE })
+        .from(entries).where(where).orderBy(desc(entries.entryDate));
     const audioRows: { entryDate: string; section: string }[] = await tx
         .select({ entryDate: entryAudio.entryDate, section: entryAudio.section })
         .from(entryAudio)
@@ -82,26 +60,19 @@ async function listEntries(tx: any, userId: string, filter: { since?: Date | nul
         if (!v2ByDate.has(row.entryDate)) v2ByDate.set(row.entryDate, new Set());
         v2ByDate.get(row.entryDate)!.add(row.section);
     }
-    return rows.map(({ legacyProfessional, legacyPersonal, legacyLearning, legacyGratitude, ...entry }: any) => {
-        const sections = new Set(v2ByDate.get(entry.entryDate) || []);
-        if (legacyProfessional) sections.add("professional_recap_audio");
-        if (legacyPersonal) sections.add("personal_recap_audio");
-        if (legacyLearning) sections.add("learning_reflections_audio");
-        if (legacyGratitude) sections.add("gratitude_audio");
+    return rows.map((row: any) => {
+        const sections = new Set(v2ByDate.get(row.entryDate) || []);
+        const entry: Record<string, any> = {};
+        for (const [key, value] of Object.entries(row)) {
+            if (key.startsWith("legacy:")) {
+                if (value) sections.add(key.slice("legacy:".length));
+            } else {
+                entry[key] = value;
+            }
+        }
         return { ...openEntryText(entry), audioSections: [...sections] };
     });
 }
-
-// Journal text columns, encrypted at rest by the server (crypto/entryCrypto.ts).
-const TEXT_COLUMNS = ["professionalRecap", "personalRecap", "learningReflections", "gratitude", "aiFeedback", "aiCitedEntries"] as const;
-const TEXT_BODY_FIELDS: Record<(typeof TEXT_COLUMNS)[number], string> = {
-    professionalRecap: "professional_recap",
-    personalRecap: "personal_recap",
-    learningReflections: "learning_reflections",
-    gratitude: "gratitude",
-    aiFeedback: "ai_feedback",
-    aiCitedEntries: "ai_cited_entries",
-};
 
 function openEntryText<T extends Record<string, any>>(entry: T): T {
     const out: Record<string, any> = { ...entry };
@@ -122,7 +93,7 @@ async function saveSectionAudio(tx: any, userId: string, date: string, section: 
             set: { data, updatedAt: now },
         });
     await tx.update(entries)
-        .set({ [LEGACY_AUDIO_KEYS[section]]: null, updatedAt: now })
+        .set({ [AUDIO_SECTIONS[section]]: null, updatedAt: now })
         .where(and(eq(entries.userId, userId), eq(entries.entryDate, date)));
 }
 
@@ -174,10 +145,10 @@ router.get("/audio/:date/:section", async (req: any, res) => {
                 eq(entryAudio.userId, userId), eq(entryAudio.entryDate, date), eq(entryAudio.section, section),
             ));
             if (v2) return openAudio(v2.data as Buffer);
-            const [legacy] = await tx.select({ value: LEGACY_AUDIO_COLUMNS[section] }).from(entries).where(and(
+            const [legacy] = await tx.select({ value: ALL_COLUMNS[AUDIO_SECTIONS[section]] }).from(entries).where(and(
                 eq(entries.userId, userId), eq(entries.entryDate, date),
             ));
-            return legacy?.value ? Buffer.concat([Buffer.from([0]), legacyAudioToPacked(legacy.value as string)]) : null;
+            return legacy?.value ? legacyAudioToPayload(legacy.value as string) : null;
         });
         res.set("Cache-Control", "private, no-store");
         if (!found) return res.status(404).json({ error: "No recording" });
@@ -238,31 +209,21 @@ router.post("/", async (req: any, res) => {
         // is stored sealed with the server key. Undefined fields are left untouched.
         const entryData: Record<string, any> = { userId, entryDate, completed: body.completed || false, updatedAt: now };
         for (const column of TEXT_COLUMNS) {
-            const value = body[TEXT_BODY_FIELDS[column]];
+            const value = body[TEXT_FIELDS[column]];
             if (value !== undefined) entryData[column] = sealText(value);
         }
         // Bundles from before binary audio storage still send recordings as data URLs: they
         // go to entry_audio like any other recording.
-        const legacyAudio = (Object.keys(LEGACY_AUDIO_COLUMNS) as AudioSection[])
+        const legacyAudio = AUDIO_SECTION_NAMES
             .filter((section) => typeof body[section] === "string" && body[section]);
 
         const result = await withRLS(userId, async (tx) => {
-            // Check if exists (id only: the row may still hold legacy audio)
-            const [existing] = await tx.select({ id: entries.id }).from(entries).where(and(
-                eq(entries.userId, userId),
-                eq(entries.entryDate, entryDate)
-            ));
-
-            if (existing) {
-                await tx.update(entries)
-                    .set(entryData)
-                    .where(eq(entries.id, existing.id));
-            } else {
-                await tx.insert(entries).values(entryData);
-            }
+            // One statement on the (user_id, entry_date) unique constraint.
+            const { userId: _u, entryDate: _d, ...changes } = entryData;
+            await tx.insert(entries).values(entryData)
+                .onConflictDoUpdate({ target: [entries.userId, entries.entryDate], set: changes });
             for (const section of legacyAudio) {
-                const packed = Buffer.concat([Buffer.from([0]), legacyAudioToPacked(body[section])]);
-                await saveSectionAudio(tx, userId, entryDate, section, packed, now);
+                await saveSectionAudio(tx, userId, entryDate, section, legacyAudioToPayload(body[section]), now);
             }
             // Answer with the list shape (no audio, `audioSections`), so the client can put
             // the saved entry straight into its timeline.

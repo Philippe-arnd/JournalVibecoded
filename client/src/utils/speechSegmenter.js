@@ -43,7 +43,7 @@ export function createSegmenter(stream, { audioContext, mimeType, onSegment }) {
     });
     recorder.start();
     pending.push(done);
-    current = { recorder, done, startedAt: performance.now() };
+    current = { recorder, startedAt: performance.now() };
   };
 
   try {

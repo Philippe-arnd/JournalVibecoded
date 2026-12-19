@@ -1,10 +1,10 @@
 // Voice notes are stored apart from entries (see server/src/routes/entries.ts) and fetched one
 // at a time, only when the user presses play: the timeline never downloads audio.
 import { packAudio, unpackAudio } from '../utils/audioFormat';
+import { API_BASE_URL } from '../lib/apiUrl';
 
-const VITE_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 const audioUrl = (date, field) =>
-  `${VITE_API_URL}/api/entries/audio/${encodeURIComponent(date)}/${encodeURIComponent(field)}`;
+  `${API_BASE_URL}/api/entries/audio/${encodeURIComponent(date)}/${encodeURIComponent(field)}`;
 
 // `${date}|${field}` -> Promise<string | null> (a playable src). Kept for the session, so
 // replaying, or reopening the same entry, does not download it again.
@@ -20,7 +20,12 @@ export async function uploadSectionAudio(date, field, blob) {
     credentials: 'include',
   });
   if (!response.ok) throw new Error(`Audio upload failed (${response.status})`);
-  cache.set(key(date, field), Promise.resolve(URL.createObjectURL(blob)));
+}
+
+// A take just recorded: its src (owned and revoked by the caller) is what plays for that section
+// from now on, uploaded or not, so loadSectionAudio never downloads it back.
+export function rememberSectionAudio(date, field, src) {
+  cache.set(key(date, field), Promise.resolve(src));
 }
 
 async function fetchSectionAudio(date, field) {

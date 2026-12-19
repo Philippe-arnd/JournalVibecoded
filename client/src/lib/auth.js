@@ -1,5 +1,6 @@
 import { createAuthClient } from "better-auth/react"
+import { API_BASE_URL } from "./apiUrl"
 
 export const authClient = createAuthClient({
-    baseURL: import.meta.env.VITE_API_URL || "http://localhost:3000"
+    baseURL: API_BASE_URL
 })

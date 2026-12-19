@@ -40,13 +40,16 @@ async function applyRLS() {
         `);
         console.log("[RLS] Policies applied successfully.");
 
-        // entry_audio is created by `drizzle-kit push` at boot. Default privileges normally give
-        // the app role access to new tables; grant explicitly in case they don't cover it.
+        // Tables are created by `drizzle-kit push` at boot, as the admin role. Grant the app role
+        // access to every table, and to tables created later, so a new table never needs its own
+        // GRANT here (RLS policies above still restrict the rows).
         const appUser = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL).username : "";
         if (appUser) {
             const quoted = '"' + decodeURIComponent(appUser).replace(/"/g, '""') + '"';
-            await adminDb.execute(sql.raw(`GRANT SELECT, INSERT, UPDATE, DELETE ON "entry_audio" TO ${quoted}`));
-            console.log("[RLS] entry_audio privileges granted to the app role.");
+            await adminDb.execute(sql.raw(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${quoted}`));
+            await adminDb.execute(sql.raw(
+                `ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${quoted}`));
+            console.log("[RLS] Table privileges granted to the app role.");
         }
     } catch (error) {
         console.error("[RLS] Error applying policies:", error);
