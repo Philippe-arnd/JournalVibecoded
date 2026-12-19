@@ -11,6 +11,7 @@ import PasswordInput from '../components/PasswordInput';
 import PasswordConfirmation from '../components/PasswordConfirmation';
 import { lensTrack } from '../openlens';
 import { useInstallApp } from '../utils/useInstallApp';
+import { loadSectionAudio, unlockAudioElement } from '../services/audioService';
 
 // Helper for local YYYY-MM-DD
 const getLocalDateStr = (date) => {
@@ -486,10 +487,10 @@ function TimelineCard({ entry, onEdit, onDelete }) {
               className="border-t border-journal-50"
             >
               <div className="p-6 space-y-8">
-                <SectionDetail title="Professional" content={entry.professional_recap} audioSrc={entry.professional_recap_audio} />
-                <SectionDetail title="Personal" content={entry.personal_recap} audioSrc={entry.personal_recap_audio} />
-                <SectionDetail title="Learning" content={entry.learning_reflections} audioSrc={entry.learning_reflections_audio} />
-                <SectionDetail title="Gratitude" content={entry.gratitude} audioSrc={entry.gratitude_audio} />
+                <SectionDetail title="Professional" content={entry.professional_recap} entryDate={entry.entry_date} audioField="professional_recap_audio" hasAudio={entry.audio_sections?.includes('professional_recap_audio')} />
+                <SectionDetail title="Personal" content={entry.personal_recap} entryDate={entry.entry_date} audioField="personal_recap_audio" hasAudio={entry.audio_sections?.includes('personal_recap_audio')} />
+                <SectionDetail title="Learning" content={entry.learning_reflections} entryDate={entry.entry_date} audioField="learning_reflections_audio" hasAudio={entry.audio_sections?.includes('learning_reflections_audio')} />
+                <SectionDetail title="Gratitude" content={entry.gratitude} entryDate={entry.entry_date} audioField="gratitude_audio" hasAudio={entry.audio_sections?.includes('gratitude_audio')} />
                 
                 <div className="flex justify-end gap-2 pt-6 border-t border-journal-50">
                   <button
@@ -767,11 +768,11 @@ function SettingsModal({ onClose, onSignOut }) {
   );
 }
 
-const SectionDetail = ({ title, content, audioSrc }) => (
+const SectionDetail = ({ title, content, entryDate, audioField, hasAudio }) => (
   <div>
     <h4 className="text-[10px] font-bold text-journal-400 uppercase mb-1.5 tracking-widest flex items-center gap-1.5">
       {title}
-      <SectionAudioButton src={audioSrc} />
+      {hasAudio && <SectionAudioButton entryDate={entryDate} field={audioField} />}
     </h4>
     <div
       className="text-journal-700 leading-relaxed font-normal text-base [&_ul]:list-disc [&_ul_ul]:list-[circle] [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
@@ -786,31 +787,52 @@ let activePlaybackAudio = null;
 
 // Discreet inline replay for a section's recorded voice note. Two states only
 // (play / stop, no scrubber) — this is a "listen back" affordance, not a player.
-function SectionAudioButton({ src }) {
+function SectionAudioButton({ entryDate, field }) {
   const audioRef = useRef(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const loadedRef = useRef(false);
 
   useEffect(() => () => {
     if (activePlaybackAudio === audioRef.current) activePlaybackAudio = null;
   }, []);
 
-  if (!src) return null;
-
-  const toggle = (e) => {
-    e.stopPropagation();
-    const el = audioRef.current;
-    if (!el) return;
-    if (isPlaying) {
-      el.pause();
-      el.currentTime = 0;
-      return;
-    }
+  const stopOthers = (el) => {
     if (activePlaybackAudio && activePlaybackAudio !== el) {
       activePlaybackAudio.pause();
       activePlaybackAudio.currentTime = 0;
     }
     activePlaybackAudio = el;
-    el.play().catch(() => {});
+  };
+
+  // The recording is only downloaded here, on the first press (never with the timeline).
+  const toggle = async (e) => {
+    e.stopPropagation();
+    const el = audioRef.current;
+    if (!el || isLoading) return;
+    if (isPlaying) {
+      el.pause();
+      el.currentTime = 0;
+      return;
+    }
+    stopOthers(el);
+    if (loadedRef.current) {
+      el.play().catch(() => {});
+      return;
+    }
+    unlockAudioElement(el);
+    setIsLoading(true);
+    try {
+      const src = await loadSectionAudio(entryDate, field);
+      if (!src || activePlaybackAudio !== el) return;
+      loadedRef.current = true;
+      el.src = src;
+      await el.play();
+    } catch (error) {
+      console.error('Audio playback failed', error);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -821,15 +843,16 @@ function SectionAudioButton({ src }) {
       title={isPlaying ? "Arrêter" : "Écouter"}
       className="inline-flex items-center justify-center w-4 h-4 rounded-full text-journal-300 hover:text-journal-600 transition-colors normal-case tracking-normal"
     >
-      {isPlaying
-        ? <Square size={9} className="fill-current" />
-        : <Play size={9} className="fill-current translate-x-[0.5px]" />}
+      {isLoading
+        ? <Loader2 size={9} className="animate-spin" />
+        : isPlaying
+          ? <Square size={9} className="fill-current" />
+          : <Play size={9} className="fill-current translate-x-[0.5px]" />}
       <audio
         ref={audioRef}
-        src={src}
         preload="none"
         className="hidden"
-        onPlay={() => setIsPlaying(true)}
+        onPlay={() => { if (loadedRef.current) setIsPlaying(true); }}
         onPause={() => setIsPlaying(false)}
         onEnded={() => setIsPlaying(false)}
       />

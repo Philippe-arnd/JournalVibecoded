@@ -3,6 +3,7 @@ import { lensTrack } from '../openlens';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, X, Check, Loader2, Bold, List, Indent, Outdent } from 'lucide-react';
 import { entryService } from '../services/entryService';
+import { uploadSectionAudio, loadSectionAudio } from '../services/audioService';
 import VoiceInputButton from '../components/VoiceInputButton';
 
 const SECTIONS = [
@@ -221,14 +222,45 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
   const [entryData, setEntryData] = useState({
     entry_date: initialEntry?.entry_date || getLocalDateStr(new Date()),
     professional_recap: initialEntry?.professional_recap || '',
-    professional_recap_audio: initialEntry?.professional_recap_audio || null,
     personal_recap: initialEntry?.personal_recap || '',
-    personal_recap_audio: initialEntry?.personal_recap_audio || null,
     learning_reflections: initialEntry?.learning_reflections || '',
-    learning_reflections_audio: initialEntry?.learning_reflections_audio || null,
-    gratitude: initialEntry?.gratitude || '',
-    gratitude_audio: initialEntry?.gratitude_audio || null
+    gratitude: initialEntry?.gratitude || ''
   });
+
+  // Voice notes live outside entryData: they are uploaded on their own (binary, as soon as
+  // they are recorded) and saved recordings are only downloaded when play is pressed.
+  const [audioSrcs, setAudioSrcs] = useState({}); // audioField -> playable src in memory
+  const [storedAudio, setStoredAudio] = useState(() => new Set(initialEntry?.audio_sections || []));
+  // Takes whose upload failed: retried on every save, and awaited before finishing.
+  const pendingAudioRef = useRef(new Map()); // audioField -> Blob
+
+  const uploadAudio = async (field, blob) => {
+    try {
+      await uploadSectionAudio(entryData.entry_date, field, blob);
+      if (pendingAudioRef.current.get(field) === blob) pendingAudioRef.current.delete(field);
+    } catch (error) {
+      console.error('Audio upload failed, will retry on next save', error);
+    }
+  };
+
+  const flushPendingAudio = () =>
+    Promise.all([...pendingAudioRef.current].map(([field, blob]) => uploadAudio(field, blob)));
+
+  const handleAudioRecorded = async (field, blob) => {
+    setAudioSrcs(prev => {
+      if (prev[field]?.startsWith('blob:')) URL.revokeObjectURL(prev[field]);
+      return { ...prev, [field]: URL.createObjectURL(blob) };
+    });
+    setStoredAudio(prev => new Set(prev).add(field));
+    pendingAudioRef.current.set(field, blob);
+    await uploadAudio(field, blob);
+  };
+
+  const loadAudio = async (field) => {
+    const src = await loadSectionAudio(entryData.entry_date, field);
+    if (src) setAudioSrcs(prev => (prev[field] ? prev : { ...prev, [field]: src }));
+    return src;
+  };
 
   const editorRef = useRef(null);
   const viewportBox = useVisualViewportBox();
@@ -261,6 +293,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
 
     const run = async () => {
       setIsSaving(true);
+      await flushPendingAudio();
       try {
         const saved = await entryService.saveEntry(payload);
         lensTrack('entry_saved');
@@ -457,11 +490,10 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
                 placeholder="Type here..."
                 voiceSlot={
                   <VoiceInputButton
-                    audioValue={entryData[SECTIONS[currentSectionIndex].audioField]}
-                    onAudioChange={(audio) => {
-                      const { audioField } = SECTIONS[currentSectionIndex];
-                      updateEntryField(audioField, audio);
-                    }}
+                    audioSrc={audioSrcs[SECTIONS[currentSectionIndex].audioField] || null}
+                    hasStoredAudio={storedAudio.has(SECTIONS[currentSectionIndex].audioField)}
+                    loadAudio={() => loadAudio(SECTIONS[currentSectionIndex].audioField)}
+                    onAudioRecorded={(blob) => handleAudioRecorded(SECTIONS[currentSectionIndex].audioField, blob)}
                     onTranscript={(text) => editorRef.current?.insertTypedText(text)}
                   />
                 }
