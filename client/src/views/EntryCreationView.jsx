@@ -69,8 +69,11 @@ function useVisualViewportBox() {
 
 // True when the editor's HTML holds visible text (not just <br>, &nbsp; or empty tags).
 const hasText = (html) => !!html && html.replace(/<[^>]*>/g, '').replace(/&nbsp;|\s/g, '') !== '';
+// A list or a quote started with no text yet is not empty: its bullet is already drawn where
+// the placeholder would go.
+const hasContent = (html) => hasText(html) || /<(ul|ol|li|blockquote)[\s>]/i.test(html || '');
 
-const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot }, ref) => {
+const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, transcribing }, ref) => {
   const editorRef = useRef(null);
 
   // Initial value only
@@ -209,7 +212,11 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot }, 
         // contentEditable has no native placeholder: index.css draws data-placeholder while
         // the editor holds no visible text.
         data-placeholder={placeholder}
-        data-empty={!hasText(value)}
+        data-empty={!hasContent(value)}
+        // Voice input in progress: index.css draws pulsing dots after the text, so a transcript
+        // that arrives in parts doesn't look finished while the next part is still coming.
+        data-transcribing={transcribing ? 'true' : undefined}
+        aria-busy={transcribing || undefined}
         style={{ minHeight: '4.5rem' }}
       />
     </div>
@@ -219,6 +226,8 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot }, 
 export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
   const [currentSectionIndex, setCurrentSectionIndex] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
+  // Recording or transcribing: more transcript may still arrive (VoiceInputButton).
+  const [voiceBusy, setVoiceBusy] = useState(false);
   
 
   const [entryData, setEntryData] = useState({
@@ -517,6 +526,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
                   updateEntryField(field, newValue);
                 }}
                 placeholder="Type here..."
+                transcribing={voiceBusy}
                 voiceSlot={
                   <VoiceInputButton
                     audioSrc={audioSrcs[SECTIONS[currentSectionIndex].audioField] || null}
@@ -524,6 +534,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
                     loadAudio={() => loadAudio(SECTIONS[currentSectionIndex].audioField)}
                     onAudioRecorded={(blob) => handleAudioRecorded(SECTIONS[currentSectionIndex].audioField, blob)}
                     onTranscript={(text) => editorRef.current?.insertTypedText(text)}
+                    onBusyChange={setVoiceBusy}
                   />
                 }
               />
