@@ -5,22 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1770069889978,
-      "tag": "0000_fearless_baron_strucker",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1770234377521,
-      "tag": "0001_brief_wendell_vaughn",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1787670675449,
-      "tag": "0002_black_jigsaw",
+      "when": 1797716333670,
+      "tag": "0000_baseline",
       "breakpoints": true
     }
   ]

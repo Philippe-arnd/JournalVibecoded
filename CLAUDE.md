@@ -46,9 +46,9 @@ npm run dev                  # Start Express dev server with tsx watch
 npm run build                # Compile TypeScript to dist/
 npm start                    # Run compiled server
 npm test                     # Run Vitest test suite
-npm run db:migrate           # Run Drizzle migrations
+npm run db:migrate           # Apply the versioned migrations (server/drizzle), as the container does at boot
 npm run db:rls               # Apply Row-Level Security policies to database
-npm run db:generate          # Generate migration files from schema changes
+npm run db:generate          # After editing schema.ts: write the next migration in server/drizzle (commit it)
 npm run seed:user            # Create test user in database
 npm run test:rls             # Test RLS policies
 ```
@@ -256,8 +256,12 @@ outside the server.
 
 1. **Database changes**:
    - Modify schema in `server/src/db/schema.ts`
-   - Run `npm run --prefix server db:generate` to create migration
-   - Run `npm run --prefix server db:migrate` to apply
+   - Run `npm run --prefix server db:generate` to write the next migration in `server/drizzle`;
+     review and commit the SQL. The container applies it at boot (`src/scripts/migrate.ts`).
+     Never edit an applied migration; keep changes expand/contract (see below).
+   - `0000_baseline` is the schema as of 2026-12-19. Databases created earlier by
+     `drizzle-kit push` (production included) have it recorded as applied, not run.
+     `db:push` is for throwaway local databases only.
    - If new tables: Add RLS policies in `server/src/scripts/apply-rls-prod.ts`
 
 2. **Backend changes**:
@@ -486,7 +490,7 @@ tests in CI). The API sets its own headers (`server/src/server.ts`). `sw.js` cac
 
 **Coolify layout** (project Journal: one database, three apps):
 - **journal-postgres-19** (standalone PostgreSQL 19 resource since 2026-12-19, uuid
-  `legueq40tq5bvjxwrd5eyllw`, not public; the 17 one, `journal-postgres`, is stopped as a fallback). Database `journal`; `postgres` is the admin (`DATABASE_ADMIN_URL`), `app_user` the
+  `legueq40tq5bvjxwrd5eyllw`, not public; the 17 one, `journal-postgres`, was deleted the same day). Database `journal`; `postgres` is the admin (`DATABASE_ADMIN_URL`), `app_user` the
   restricted runtime role (`DATABASE_URL`, NOSUPERUSER/NOBYPASSRLS). Host = the resource uuid on
   the `coolify` network. App deploys never restart it. Moved out of the compose app 2026-12-19.
 - **Compose app** (`docker-compose.yml`): whisper only. "Connect to predefined network" is on, so
@@ -619,10 +623,9 @@ with the new image and the same `postgres` password; create `app_user` with the 
 password; take a fresh backup of the old resource and "Import backup" it (server path); compare
 row counts; point `DATABASE_URL` / `DATABASE_ADMIN_URL` at the new host and redeploy journal-api
 (rolling); recreate the backup schedule; stop the old resource, delete it a few days later.
-On Postgres 19, `drizzle-kit push` (0.31) at boot asks to add `entry_audio`'s unique constraint,
-which exists, and aborts without a TTY (boot continues). Schema changes pushed at boot do not
-apply until this is solved (versioned migrations, as in Kanban, or a drizzle-kit that reads
-Postgres 18+ catalogs).
+Boot used to run `drizzle-kit push`; on Postgres 19, drizzle-kit 0.31 asked to re-add
+`entry_audio`'s unique constraint (which exists) and aborted, so schema changes would not have
+applied. Hence the versioned migrations (`src/scripts/migrate.ts`, since 2026-12-19).
 
 **Why container `/tmp` is dangerous**: It lives in the container's writable layer and is destroyed when the container is removed. It survives `docker stop` but not `docker rm` or a stack redeploy.
 

@@ -37,6 +37,8 @@ jobs:
       postgres-admin-password: test_password
       app-user: app_user
       app-password: app_password
-      db-migration-command: npm run --prefix server db:push
+      # push first, then migrate: exercises the path production takes (existing tables,
+      # baseline recorded as applied). Docker Validation boots on an empty database.
+      db-migration-command: 'cd server && npx drizzle-kit push --force && npx tsx src/scripts/migrate.ts'
       db-rls-setup-command: npm run --prefix server db:rls
       rls-test-command: npm run --prefix server test:rls

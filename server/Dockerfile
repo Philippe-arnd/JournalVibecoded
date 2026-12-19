@@ -33,4 +33,4 @@ EXPOSE 3000
 # encryption (migrate-encryption.ts), then start the server.
 # `exec` makes node PID 1, so it gets the SIGTERM of a deploy and can drain (src/server.ts);
 # under `sh -c` the signal stopped at the shell and node was SIGKILLed 10s later.
-CMD ["sh", "-c", "./node_modules/.bin/drizzle-kit push && ./node_modules/.bin/tsx src/scripts/backfill-account-issuer.ts && ./node_modules/.bin/tsx src/scripts/apply-rls-prod.ts && ./node_modules/.bin/tsx src/scripts/migrate-encryption.ts && exec node dist/server.js"]
+CMD ["sh", "-c", "./node_modules/.bin/tsx src/scripts/migrate.ts && ./node_modules/.bin/tsx src/scripts/backfill-account-issuer.ts && ./node_modules/.bin/tsx src/scripts/apply-rls-prod.ts && ./node_modules/.bin/tsx src/scripts/migrate-encryption.ts && exec node dist/server.js"]
