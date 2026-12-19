@@ -81,6 +81,9 @@ function App() {
   // After a write, pass { fresh: true }: the load then starts once the one in flight is done, so
   // a request issued before the write can neither be reused nor overwrite the fresh result.
   const inflightRef = useRef(null);
+  // The cached timeline is shown on the first load only: later loads (e.g. right after a save)
+  // must not flash an older local copy over what is already on screen.
+  const cacheShownForRef = useRef(null);
   const userId = user?.id;
 
   // Centralized Data Loading
@@ -90,8 +93,16 @@ function App() {
     const fetchAndApply = async () => {
       if (!background && !hasEntriesRef.current) setDataLoading(true);
       try {
-        // 1. Fetch Entries using entryService (handles decryption)
-        const entryData = await entryService.getEntries();
+        // Cached timeline first (first load only), then only what changed on the server.
+        const firstLoad = cacheShownForRef.current !== userId;
+        cacheShownForRef.current = userId;
+        const entryData = await entryService.syncEntries(userId, {
+          onCached: firstLoad ? (cachedList) => {
+            hasEntriesRef.current = cachedList.length > 0;
+            setEntries(cachedList);
+            setDataLoading(false);
+          } : undefined,
+        });
         hasEntriesRef.current = (entryData || []).length > 0;
         setEntries(entryData || []);
       } catch (error) {

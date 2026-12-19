@@ -142,6 +142,14 @@ docker-compose logs -f           # View logs from all services
 - `saveEntry(entryData)` - Upsert entry (creates or updates based on entry_date)
 - `deleteEntry(id)` - Delete entry by ID
 
+**Timeline cache** (`utils/entryCache.js`, `entryService.syncEntries()`)
+- IndexedDB copy of the timeline as the server sends it (sensitive fields still encrypted, no
+  audio), per user, cleared on sign-out. On the first load the cached list is shown at once,
+  then `GET /api/entries?sync=1&since=<last sync - 5 min>` brings only changed entries plus
+  every id (deleted ones are dropped). Decrypted entries are memoised by id + updatedAt.
+- This replaces pagination: the calendar, the streak and the insights all need the whole
+  history, and without audio an entry is a few KB.
+
 **transcriptionService.js**
 - `transcribeAudio(blob)` - POST a raw recording to `/api/transcribe`, returns the text
 
