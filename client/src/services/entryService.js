@@ -1,4 +1,5 @@
 import { encrypt, decrypt, CIPHERTEXT_PREFIX, hasEncryptionKey } from '../utils/encryption';
+import { readTimeline, writeTimeline } from '../utils/entryCache';
 
 const VITE_API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 const API_URL = `${VITE_API_URL}/api`;
@@ -88,7 +89,7 @@ function decryptEntry(entry) {
 const toServerField = (field) => field.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 
 // Entries whose plaintext fields are being re-encrypted (avoids duplicate saves when
-// getEntries runs again before the first heal is done).
+// syncEntries runs again before the first heal is done).
 const healing = new Set();
 
 // Re-saves, encrypted, the fields stored in clear. Everything else is sent back exactly as
@@ -115,14 +116,45 @@ function healPlaintextFields(serverEntries) {
   }
 }
 
+// Decrypted entries by id, reused while the stored entry is unchanged (same updatedAt): the
+// cached timeline and each sync otherwise re-decrypt every entry.
+const decrypted = new Map();
+function decryptList(serverEntries) {
+  return serverEntries.map((serverEntry) => {
+    const hit = decrypted.get(serverEntry.id);
+    if (hit && hit.updatedAt === serverEntry.updatedAt) return hit.entry;
+    const entry = decryptEntry(toClientEntry(serverEntry));
+    decrypted.set(serverEntry.id, { updatedAt: serverEntry.updatedAt, entry });
+    return entry;
+  });
+}
+
+const SYNC_MARGIN_MS = 5 * 60 * 1000;
+
 export const entryService = {
-  // READ: Get all entries for the current user
-  async getEntries() {
-    const data = await apiRequest('/entries');
-    
-    // Decrypt sensitive fields
-    healPlaintextFields(data);
-    return data.map(serverEntry => decryptEntry(toClientEntry(serverEntry)));
+  // READ: the timeline, from the local cache first, then only what changed on the server.
+  // `onCached(list)` is called with the cached timeline (if any) before the network round trip;
+  // the promise resolves with the up-to-date list. See utils/entryCache.js.
+  async syncEntries(userId, { onCached } = {}) {
+    const cached = await readTimeline(userId);
+    if (cached && onCached) onCached(decryptList(cached.entries));
+
+    // A margin before the last sync covers writes committed while that sync was running.
+    const since = cached?.syncedAt
+      ? new Date(new Date(cached.syncedAt).getTime() - SYNC_MARGIN_MS).toISOString()
+      : null;
+    const data = await apiRequest(`/entries?sync=1${since ? `&since=${encodeURIComponent(since)}` : ''}`);
+
+    const byId = new Map((since ? cached.entries : []).map(e => [e.id, e]));
+    for (const entry of data.entries) byId.set(entry.id, entry);
+    const alive = new Set(data.ids);
+    const merged = [...byId.values()]
+      .filter(e => alive.has(e.id))
+      .sort((a, b) => String(b.entryDate).localeCompare(String(a.entryDate)));
+
+    healPlaintextFields(data.entries);
+    writeTimeline(userId, merged, data.serverTime);
+    return decryptList(merged);
   },
 
   // READ: Get today's entry if it exists
