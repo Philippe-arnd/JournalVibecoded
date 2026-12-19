@@ -1,44 +1,31 @@
 # <img src="client/public/favicon.svg" width="40" height="40" alt="Journal Logo" style="vertical-align: bottom;" /> Journal App (Vibe Coding Project)
-<!-- workflow smoke test -->
 
 [![PR Validation](https://github.com/Philippe-arnd/JournalVibecoded/actions/workflows/pr-validation.yml/badge.svg)](https://github.com/Philippe-arnd/JournalVibecoded/actions/workflows/pr-validation.yml)
 [![Docker Validation](https://img.shields.io/github/actions/workflow/status/Philippe-arnd/JournalVibecoded/weekly-full-pipeline.yml?job=%F0%9F%90%B3+Docker+Validation&label=Docker+Validation)](https://github.com/Philippe-arnd/JournalVibecoded/actions/workflows/weekly-full-pipeline.yml)
 [![Dependency Review](https://github.com/Philippe-arnd/JournalVibecoded/actions/workflows/dependency-review.yml/badge.svg)](https://github.com/Philippe-arnd/JournalVibecoded/actions/workflows/dependency-review.yml)
 [![Latest Release](https://img.shields.io/github/v/tag/Philippe-arnd/JournalVibecoded?label=release&color=blue)](https://github.com/Philippe-arnd/JournalVibecoded/releases)
 
-A personal journaling application built using the B-MAD method, designed to make daily reflection an effortless habit through a guided 4-section flow and AI-powered coaching.
+A personal journaling PWA that makes daily reflection an easy habit: a guided 4-section flow (Professional, Personal, Learning, Gratitude), voice dictation transcribed by a self-hosted whisper, and entries encrypted at rest on the server. Live at [journal.philapps.com](https://journal.philapps.com).
 
-## 🏗 Method: B-MAD
+## ✨ Features
 
-This project follows the **B-MAD** (Brainstorming, Model, Architecting, Developing) methodology. All artifacts are stored in the `_bmad-output/` directory.
+-   **Guided 4-step flow**, one card per section, auto-saved.
+-   **Voice dictation**: text appears while you talk (progressive transcription); the recording is kept with the entry and downloaded only when played.
+-   **Private**: transcription runs on our own server (no third-party AI); text and audio are encrypted at rest (AES-256-GCM); usage analytics are self-hosted and never include content.
+-   **Timeline, calendar and streaks**, with an encrypted local cache so the timeline shows at once.
+-   **Installable PWA** with an offline app shell.
 
--   **B**rainstorming:
-    -   [Brainstorming Session](_bmad-output/analysis/brainstorming-session-2026-01-14.md) - *Analysis of PWA-based journaling with guided flow.*
--   **M**odel:
-    -   [Product Brief](_bmad-output/planning-artifacts/product-brief-dev-2026-01-14.md) - *Core vision, user personas, and success metrics.*
-    -   [Product Requirements Document (PRD)](_bmad-output/planning-artifacts/prd.md) - *Detailed product requirements.*
--   **A**rchitecting:
-    -   [Architecture](_bmad-output/planning-artifacts/architecture.md) - *Technical stack, database schema, and component hierarchy.*
-    -   [UX Design Specification](_bmad-output/planning-artifacts/ux-design-specification.md) - *Design system, user journeys, and interaction patterns.*
-    -   [Epics & Stories](_bmad-output/planning-artifacts/epics.md) - *Breakdown of implementation tasks.*
--   **D**eveloping:
-    -   [Sprint Status](_bmad-output/implementation-artifacts/sprint-status.yaml) - *Current tracking of implementation progress.*
-    -   **Current Phase**: Implementation (Full-stack Integration). Source code in `client/` and `server/`.
+## 📚 Docs
 
-## 📂 Project Artifacts
-
-The `_bmad-output/` folder contains comprehensive documentation for the project:
-
--   `analysis/`: Initial brainstorming and research.
--   `planning-artifacts/`: PRD, Architecture, UX Specs, and Diagrams (Excalidraw).
--   `implementation-artifacts/`: Prototype stories and sprint status.
+-   [`CLAUDE.md`](CLAUDE.md): architecture, deployment (Coolify, zero-downtime rules), encryption, backups. The reference for contributors and agents.
+-   [`docs/`](docs/): incident notes and progress log; [`docs/archive/bmad-output/`](docs/archive/bmad-output/) holds the original B-MAD planning documents (January 2026, no longer up to date).
 
 ## 🚀 Tech Stack
 
 -   **Frontend**: React 19, Vite, Tailwind CSS 4.0, Framer Motion
 -   **Backend**: Node.js (Express), Better Auth, Drizzle ORM
 -   **Database**: PostgreSQL 17
--   **AI**: Anthropic Claude API
+-   **Speech-to-text**: self-hosted whisper (faster-whisper, CPU)
 -   **Tools**: Docker, Vitest, VS Code
 
 ## 🛠 Setup

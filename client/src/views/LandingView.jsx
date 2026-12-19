@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, Sparkles, Brain, Feather, Lock, Layout, Star, Code2, Calendar, ChevronDown } from 'lucide-react';
+import { ArrowRight, Sparkles, Feather, Lock, Layout, Code2, Calendar, ChevronDown, Mic, Smartphone, Lightbulb, ShieldCheck } from 'lucide-react';
 import Logo from '../components/Logo';
 
 // Animation Variants
@@ -66,7 +66,7 @@ export default function LandingView() {
           >
             <motion.div variants={fadeInUp} className="inline-flex items-center gap-2 bg-white border border-journal-200 px-4 py-1.5 rounded-full text-sm text-journal-800 mb-8 shadow-sm hover:shadow-md transition-shadow">
               <Sparkles size={14} className="text-journal-accent" />
-              <span className="font-medium">Now with AI Coaching & Insights</span>
+              <span className="font-medium">Now with voice dictation</span>
             </motion.div>
 
             <motion.h1 variants={fadeInUp} className="text-5xl md:text-7xl font-serif font-bold mb-8 leading-[1.1] tracking-tight text-journal-900">
@@ -77,7 +77,7 @@ export default function LandingView() {
             </motion.h1>
             
             <motion.p variants={fadeInUp} className="text-xl text-journal-800/80 max-w-2xl mx-auto mb-10 leading-relaxed">
-              Stop staring at a blank page. Experience a guided 4-step flow designed to help you reflect, learn, and grow—in under 5 minutes a day.
+              Stop staring at a blank page. A guided 4-step flow helps you reflect, learn, and grow in under 5 minutes a day. Type it, or just say it.
             </motion.p>
 
             <motion.div variants={fadeInUp} className="flex flex-col sm:flex-row items-center gap-4 w-full sm:w-auto">
@@ -127,7 +127,7 @@ export default function LandingView() {
                 <div className="w-16 border-r border-journal-200 hidden md:flex flex-col items-center py-6 gap-6 bg-white">
                     <div className="w-8 h-8 bg-journal-900 rounded-lg flex items-center justify-center text-white"><Feather size={16} /></div>
                     <div className="w-8 h-8 hover:bg-journal-100 rounded-lg flex items-center justify-center text-journal-400"><Calendar size={18} /></div>
-                    <div className="w-8 h-8 hover:bg-journal-100 rounded-lg flex items-center justify-center text-journal-400"><Brain size={18} /></div>
+                    <div className="w-8 h-8 hover:bg-journal-100 rounded-lg flex items-center justify-center text-journal-400"><Mic size={18} /></div>
                 </div>
 
                 {/* Main Timeline Content */}
@@ -172,13 +172,13 @@ export default function LandingView() {
                                         <div className="h-full bg-blue-400 w-2/3"></div>
                                     </div>
                                 </div>
-                                {/* AI Insight Box */}
+                                {/* Voice note */}
                                 <div className="bg-journal-50 rounded-lg p-3 border border-journal-100 flex gap-3">
-                                    <Sparkles size={16} className="text-journal-accent flex-shrink-0 mt-0.5" />
+                                    <Mic size={16} className="text-journal-accent flex-shrink-0 mt-0.5" />
                                     <div className="space-y-1">
-                                        <p className="text-xs font-bold text-journal-900 uppercase">AI Pattern Spotter</p>
+                                        <p className="text-xs font-bold text-journal-900 uppercase">Voice note · 0:42 · transcribed</p>
                                         <p className="text-sm text-journal-800/80 leading-snug">
-                                            "You've mentioned <strong>'morning walks'</strong> in 5 of your last 7 entries. This seems to be a key driver for your productivity."
+                                            "Long walk this morning before work, and the planning meeting went much better than expected..."
                                         </p>
                                     </div>
                                 </div>
@@ -228,7 +228,7 @@ export default function LandingView() {
               More than just a diary.
             </h2>
             <p className="text-lg text-journal-800/70 max-w-2xl mx-auto">
-              A complete system for mental clarity, combining structured reflection with intelligent feedback.
+              Structured reflection that fits in your day, on a phone or a desktop, without giving your thoughts away.
             </p>
           </div>
 
@@ -236,17 +236,32 @@ export default function LandingView() {
             <FeatureCard 
               icon={<Layout className="text-journal-accent" />}
               title="Guided 4-Step Flow"
-              desc="Professional, Personal, Learning, and Gratitude. A proven framework to capture what matters in minutes."
+              desc="Professional, Personal, Learning, and Gratitude. A simple framework to capture what matters in minutes."
             />
             <FeatureCard 
-              icon={<Brain className="text-purple-500" />}
-              title="AI Pattern Recognition"
-              desc="After 7 entries, our AI connects the dots, surfacing trends in your mood and productivity you might miss."
+              icon={<Mic className="text-purple-500" />}
+              title="Speak Instead of Typing"
+              desc="Dictate each section. The text appears while you talk, and the recording stays with your entry so you can listen to it again."
             />
             <FeatureCard 
               icon={<Lock className="text-teal-600" />}
-              title="Private & Encrypted"
-              desc="Your thoughts are yours alone. We use industry-standard encryption to keep your data safe."
+              title="Encrypted at Rest"
+              desc="Entries and recordings are encrypted on the server with AES-256-GCM. Transcription runs on our own server, never a third-party AI."
+            />
+            <FeatureCard 
+              icon={<Calendar className="text-orange-500" />}
+              title="Timeline & Streaks"
+              desc="Scroll back through past days, jump to any date on the calendar, and keep your streak going."
+            />
+            <FeatureCard 
+              icon={<Smartphone className="text-blue-500" />}
+              title="Works Like an App"
+              desc="Install it on your phone or desktop. It opens instantly, saves as you go, and your timeline loads even with a weak connection."
+            />
+            <FeatureCard 
+              icon={<Lightbulb className="text-amber-500" />}
+              title="Daily Insights"
+              desc="A few short ideas on mindset, focus, and wellbeing to start your reflection with a fresh angle."
             />
           </div>
         </div>
@@ -297,11 +312,11 @@ export default function LandingView() {
                         </div>
                         <div className="mt-6 bg-journal-50 p-4 rounded-xl border border-journal-200">
                              <div className="flex items-center gap-2 mb-2 text-journal-accent">
-                                <Sparkles size={16} />
-                                <span className="text-xs font-bold uppercase">AI Coach</span>
+                                <Mic size={16} />
+                                <span className="text-xs font-bold uppercase">Dictated</span>
                             </div>
                             <p className="text-sm text-journal-800">
-                                "Great job shipping that design! I noticed you often feel most accomplished when you finish visual tasks."
+                                "Learned that a quick sketch on paper saves an hour of back and forth..."
                             </p>
                         </div>
                     </div>
@@ -310,28 +325,23 @@ export default function LandingView() {
         </div>
       </section>
 
-      {/* Customer Feedback */}
+      {/* Privacy by design */}
       <section className="py-24 bg-white border-t border-journal-200">
-        <div className="max-w-4xl mx-auto px-6 text-center">
-           <div className="mb-10">
-              <div className="flex justify-center gap-1 mb-4">
-                 {[1, 2, 3, 4, 5].map((i) => (
-                    <Star key={i} size={20} className="text-orange-400 fill-orange-400" />
-                 ))}
-              </div>
-              <h2 className="text-2xl md:text-3xl font-serif font-medium text-journal-900 leading-relaxed italic">
-                "The only journaling app that actually stuck. It fits perfectly with my Miracle Morning routine—short, focused, and impactful."
+        <div className="max-w-4xl mx-auto px-6">
+           <div className="text-center mb-12">
+              <ShieldCheck className="w-10 h-10 text-teal-600 mx-auto mb-4" />
+              <h2 className="text-3xl md:text-4xl font-serif font-bold text-journal-900 mb-4">
+                Private by design.
               </h2>
+              <p className="text-lg text-journal-800/70 max-w-2xl mx-auto">
+                A journal only works if you can be honest in it. So your words stay where they belong.
+              </p>
            </div>
-           
-           <div className="flex items-center justify-center gap-4">
-              <div className="w-12 h-12 bg-journal-100 rounded-full flex items-center justify-center text-journal-500 font-bold text-lg">
-                 SJ
-              </div>
-              <div className="text-left">
-                 <div className="font-bold text-journal-900">Sarah J.</div>
-                 <div className="text-sm text-journal-500">Product Manager</div>
-              </div>
+           <div className="grid sm:grid-cols-2 gap-6 text-left">
+              <PrivacyPoint title="Self-hosted" desc="The app, the database, and the speech-to-text engine all run on our own server." />
+              <PrivacyPoint title="No AI training, no resale" desc="Your entries and recordings are never sent to an AI provider and never sold." />
+              <PrivacyPoint title="Encrypted where it's stored" desc="Text and audio are encrypted at rest; backups stay encrypted too." />
+              <PrivacyPoint title="Open source" desc="Every line of the app is on GitHub, so you can check all of the above." />
            </div>
         </div>
       </section>
@@ -343,12 +353,12 @@ export default function LandingView() {
         <div className="absolute bottom-0 left-0 w-96 h-96 bg-teal-500/10 rounded-full blur-3xl transform -translate-x-1/2 translate-y-1/2"></div>
 
         <div className="max-w-4xl mx-auto px-6 text-center relative z-10">
-          <Star className="w-12 h-12 text-journal-accent mx-auto mb-6" />
+          <Feather className="w-12 h-12 text-journal-accent mx-auto mb-6" />
           <h2 className="text-4xl md:text-5xl font-serif font-bold mb-6">
             Start your habit today.
           </h2>
           <p className="text-xl text-gray-300 mb-10 max-w-2xl mx-auto">
-            Join thousands of mindful achievers who have replaced "busy" with "meaningful".
+            Five minutes tonight is enough to start. Write it or say it, and see your days add up.
           </p>
           <div className="flex flex-col sm:flex-row justify-center gap-4">
              <Link 
@@ -358,7 +368,7 @@ export default function LandingView() {
                 Get Started for Free
               </Link>
           </div>
-          <p className="mt-6 text-sm text-gray-400">No credit card required • Cancel anytime</p>
+          <p className="mt-6 text-sm text-gray-400">Free • Open source • No ads</p>
         </div>
       </section>
 
@@ -423,6 +433,16 @@ function StepItem({ number, title, desc }) {
                 <h3 className="font-bold text-journal-900 text-lg">{title}</h3>
                 <p className="text-journal-800/70">{desc}</p>
             </div>
+        </div>
+    )
+}
+
+// Helper Component for the privacy points
+function PrivacyPoint({ title, desc }) {
+    return (
+        <div className="bg-journal-50 p-6 rounded-2xl border border-journal-200">
+            <h3 className="font-bold text-journal-900 mb-2">{title}</h3>
+            <p className="text-journal-800/70 leading-relaxed">{desc}</p>
         </div>
     )
 }

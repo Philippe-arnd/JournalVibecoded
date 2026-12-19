@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**Journal App** - A full-stack personal journaling application using the B-MAD methodology. The app features a guided 4-section entry flow (Professional, Personal, Learning, Gratitude) with AI-powered coaching and pattern recognition. Built with React 19, Node.js/Express, PostgreSQL, and Anthropic Claude API.
+**Journal App** - A full-stack personal journaling PWA with a guided 4-section entry flow (Professional, Personal, Learning, Gratitude), voice dictation transcribed by a self-hosted whisper, and server-side encryption at rest. Built with React 19, Node.js/Express, PostgreSQL. There is no LLM/AI provider: the "insights" are a curated static library (`client/src/data/insights.ts`).
 
-**B-MAD Artifacts**: All planning, architecture, and design documents are in `_bmad-output/` directory.
+**History**: the original B-MAD planning documents (PRD, architecture, UX spec, epics, January 2026) are archived in `docs/archive/bmad-output/`. They describe the first plan (Supabase, AI coaching) and are no longer authoritative: this file and the code are.
 
 ## Repository Structure
 
@@ -15,7 +15,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ├── client/              # React 19 frontend (Vite + Tailwind)
 ├── server/              # Node.js backend (Express + Better Auth + Drizzle ORM)
 ├── scripts/             # Infrastructure validation (Deployment scripts)
-├── _bmad-output/        # B-MAD artifacts (PRD, Architecture, UX Design, Epics)
+├── backup/              # Nightly pg_dump service (compose)
+├── docs/                # Incident notes, progress log, archived B-MAD planning docs
 ├── docker-compose.yml   # Infrastructure: postgres, backup, whisper (Coolify compose app)
 ├── docker-compose.app.yml # API + client for local runs and CI (Coolify Dockerfile apps in prod)
 └── package.json         # Root workspace configuration
@@ -64,13 +65,8 @@ docker-compose logs -f           # View logs from all services
 
 1. **Install dependencies**: `npm install` (installs client, server, and root deps)
 
-2. **Configure environment variables**: Create `.env` in root directory:
-   ```
-   DATABASE_URL=postgresql://app_user:password@localhost:5432/journal
-   DATABASE_ADMIN_URL=postgresql://postgres:password@localhost:5432/journal
-   BETTER_AUTH_SECRET=your-secret-key
-   ANTHROPIC_API_KEY=your-api-key
-   ```
+2. **Configure environment variables**: create `.env` in the root directory, starting from `.env.example` (`cp .env.example .env`); it lists every variable, including
+   `ENTRY_ENCRYPTION_KEY` (`openssl rand -base64 32`) and `COMPOSE_FILE`.
 
 3. **Start Docker environment**: `docker-compose up -d --build`
    - PostgreSQL runs on localhost:5432
@@ -131,17 +127,15 @@ docker-compose logs -f           # View logs from all services
 
 ### Client Services Layer
 
-**authService.js**
-- `signUp(email, password)` - Create new user account
-- `signIn(email, password)` - Authenticate user
-- `signOut()` - Clear session
-- `getCurrentUser()` - Fetch authenticated user
+**Auth** (`lib/auth.js`, `contexts/AuthContext.jsx`)
+- `authClient` is the better-auth React client; `useAuth()` exposes the session user and sign-in/out.
 
 **entryService.js**
-- `getEntries()` - Fetch all entries for current user (ordered by date desc)
-- `getTodayEntry()` - Get or check for today's entry
-- `saveEntry(entryData)` - Upsert entry (creates or updates based on entry_date)
-- `deleteEntry(id)` - Delete entry by ID
+- `syncEntries(userId, { onCached })` - Timeline from the local cache first, then only what changed (see below)
+- `saveEntry(entryData, { keepalive })` - Upsert by `entry_date`; `keepalive` lets the request survive the page closing
+- `deleteEntry(id)` - Delete an entry (and that day's recordings)
+
+**audioService.js** - `uploadSectionAudio`, `loadSectionAudio` (on play only), `unlockAudioElement` (iOS)
 
 **Timeline cache** (`utils/entryCache.js`, `entryService.syncEntries()`)
 - IndexedDB copy of the timeline (no audio), per user, encrypted with AES-GCM under a
@@ -280,17 +274,15 @@ outside the server.
 
 ### Date Handling
 
-Always use ISO date format `YYYY-MM-DD` for `entry_date`:
-```javascript
-const today = new Date().toISOString().split('T')[0];
-```
+`entry_date` is a calendar date `YYYY-MM-DD` in the user's **local** time zone. Use
+`getLocalDateStr()` from `client/src/utils/date.js`; never `toISOString()`, which is UTC (a
+late-night entry in France would land on the previous day).
 
 ### Auto-Save Pattern
 
 Entry creation uses optimistic auto-save:
-- Save triggers on section navigation (not on every keystroke)
+- Save triggers on section navigation and when the page is hidden (`keepalive`), not on every keystroke
 - Uses `entryService.saveEntry()` with upsert logic
-- Shows loading spinner during save
 - No explicit "Save" button needed
 
 ### RLS (Row-Level Security) Policy
@@ -411,7 +403,7 @@ find dist/assets -name "*.js" -exec du -ch {} + | grep total
 - Allowlist patterns for docs and test files
 - Excludes example credentials (test-*, placeholder-*)
 - Ignores workflow test values
-- Path-based exclusions for `_bmad-output/`, test directories
+- Path-based exclusions for `docs/archive/`, test directories
 
 **Report Features**:
 - Compact table format (easy to scan)
@@ -435,11 +427,12 @@ Edit `.github/workflows/security-performance.yml`:
 ### Environment Variables
 
 **Root `.env`**:
+See `.env.example` for the full list. The essentials:
 ```
 DATABASE_URL=postgresql://app_user:password@localhost:5432/journal
 DATABASE_ADMIN_URL=postgresql://postgres:password@localhost:5432/journal
 BETTER_AUTH_SECRET=your-secret-key-min-32-chars
-ANTHROPIC_API_KEY=sk-...
+ENTRY_ENCRYPTION_KEY=<32 bytes, base64>
 RESEND_API_KEY=re_...
 WHISPER_URL=http://whisper:9000
 WHISPER_MODEL=small
@@ -510,6 +503,17 @@ tests in CI). The API sets its own headers (`server/src/server.ts`). `sw.js` cac
 - PR previews are off: a preview API would run against the production database.
 - Environment changes for the API or the client: update the Coolify app *and*
   `docker-compose.app.yml` (local/CI).
+- Each app holds only the variables it reads. journal-web: `VITE_API_URL`,
+  `VITE_OPENLENS_HOST`/`KEY`, `OPENLENS_SOURCEMAP_TOKEN`. journal-api: the server's runtime
+  variables (`grep -rho "process.env.[A-Z_]*" server/src`), plus `VITE_ENCRYPTION_KEY`, which
+  `LEGACY_ENCRYPTION_KEY=${VITE_ENCRYPTION_KEY}` expands. The compose keeps a copy of both
+  encryption keys as a spare.
+- "Include Source Commit in Build" is on for both Dockerfile apps: it passes `SOURCE_COMMIT`,
+  which the OpenLens release tag needs. Never define `SOURCE_COMMIT` as a Coolify variable: an
+  empty one overrides the real commit (after the split, client events were tagged with the build
+  time instead of the commit until it was removed).
+- Coolify clones share variable UUIDs with their source app, but deleting a variable through the
+  API is scoped to the app in the URL (checked 2026-12-19).
 
 **Before Merging to Main**:
 - Ensure all tests pass: `npm run test:all`
@@ -618,7 +622,6 @@ docker exec -it <pg-container> bash -c "pg_dump -U postgres journal > /tmp/backu
 - **RLS is enforced**: Without proper RLS, authentication is worthless; always verify RLS policies are applied
 - **Docker is recommended**: Local setup is complex; use Docker for consistent environment with automatic seeding
 - **Admin URL for migrations**: `DATABASE_ADMIN_URL` (superuser) needed for schema changes; `DATABASE_URL` (restricted) used by app
-- **B-MAD artifacts**: Before making major changes, review the PRD and Architecture in `_bmad-output/planning-artifacts/`
 - **Production is automatic**: Merging to main automatically deploys; always test thoroughly before pushing
 - **Never modify docker-compose.yml port mappings**: Port mappings break Coolify routing. Use `docker-compose.override.yml` for local development only
 - **Origin consistency matters**: Use `http://localhost:5173` to avoid Better Auth cookie/origin issues

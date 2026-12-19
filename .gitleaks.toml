@@ -17,7 +17,7 @@ paths = [
   '''.*README\.md$''',
   '''.*CLAUDE\.md$''',
   '''.env.example$''',
-  '''_bmad-output/.*''',
+  '''docs/archive/.*''',
   '''docs/.*''',
 
   # Test files
