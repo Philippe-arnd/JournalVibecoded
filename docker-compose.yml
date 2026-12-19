@@ -58,6 +58,8 @@ services:
   server:
     build: ./server
     restart: always
+    # Time to drain in-flight requests on SIGTERM (src/server.ts exits by 25s)
+    stop_grace_period: 30s
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - DATABASE_ADMIN_URL=${DATABASE_ADMIN_URL}
