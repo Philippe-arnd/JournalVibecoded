@@ -494,13 +494,15 @@ tests in CI). The API sets its own headers (`server/src/server.ts`). `sw.js` cac
 
 **Coolify layout** (three apps, project Journal):
 - **Compose app** (`docker-compose.yml`): db, backup, whisper. "Connect to predefined network"
-  is on, so its containers join the `coolify` network as `db-<app uuid>` and
-  `whisper-<app uuid>`; watch paths `docker-compose.yml` and `backup/**`, so app changes don't
+  is on, so its services also join the shared `coolify` network under their service names
+  (`db`, `whisper`); watch paths `docker-compose.yml` and `backup/**`, so app changes don't
   restart the database. No domains.
 - **journal-api** (Dockerfile, base directory `/server`, port 3000, health check `/health`,
-  network alias `journal-api`, domain `https://api.journal.philapps.com`). `DATABASE_URL`,
-  `DATABASE_ADMIN_URL` and `WHISPER_URL` use the full container names above (never the bare
-  `db`, another app on the shared network may have one).
+  network alias `journal-api`, domain `https://api.journal.philapps.com`). `DATABASE_URL` and
+  `DATABASE_ADMIN_URL` use host `db`, `WHISPER_URL` defaults to `http://whisper:9000`.
+  Caveat: those names are shared by every app on the `coolify` network. No other app exposes a
+  `db` or `whisper` there today; a new one that does would make the names ambiguous, so give
+  it other service names or keep it off the shared network.
 - **journal-web** (Dockerfile, base directory `/client`, port 80, health check `/`, domain
   `https://journal.philapps.com`). `VITE_*` variables are build-time.
 - Health checks enabled on both apps = rolling updates: the new container must be healthy
