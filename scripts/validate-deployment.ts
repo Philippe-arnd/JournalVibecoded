@@ -13,15 +13,26 @@ function checkFileExists(filePath: string) {
 }
 
 function validateDockerCompose() {
-    const content = fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf8');
-    
-    // Rule: No fixed host port mappings in docker-compose.yml (for Coolify parity)
-    const portMappingRegex = /ports:\s*[-\s]*["']?\d+:\d+["']?/g;
-    if (portMappingRegex.test(content)) {
-        console.error('❌ Error: Fixed port mappings found in docker-compose.yml. These must be moved to docker-compose.override.yml for Coolify compatibility.');
+    // Rule: No fixed host port mappings in the compose files (for Coolify parity)
+    const portMappingRegex = /ports:\s*[-\s]*["']?\d+:\d+["']?/;
+    for (const file of ['docker-compose.yml', 'docker-compose.app.yml']) {
+        const content = fs.readFileSync(path.join(rootDir, file), 'utf8');
+        if (portMappingRegex.test(content)) {
+            console.error(`❌ Error: Fixed port mappings found in ${file}. These must be moved to docker-compose.override.yml for Coolify compatibility.`);
+            process.exit(1);
+        }
+    }
+    console.log('✅ No fixed ports in the compose files');
+
+    // Rule: docker-compose.yml is the Coolify infra app. The API and the client are separate
+    // Coolify apps (rolling updates): defining them here too would run them twice in production.
+    const infra = fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf8');
+    const appServices = ['server', 'client'].filter((name) => new RegExp(`^  ${name}:\\s*$`, 'm').test(infra));
+    if (appServices.length > 0) {
+        console.error(`❌ Error: docker-compose.yml defines ${appServices.join(', ')}: they belong in docker-compose.app.yml.`);
         process.exit(1);
     }
-    console.log('✅ No fixed ports in docker-compose.yml');
+    console.log('✅ docker-compose.yml holds infrastructure only');
 }
 
 function validateGitIgnore() {
@@ -62,6 +73,7 @@ function validateServiceWorker() {
 
 console.log('🚀 Starting Deployment & Infrastructure Validation...');
 checkFileExists('docker-compose.yml');
+checkFileExists('docker-compose.app.yml');
 
 // Skip override check in CI environment (it's git-ignored as expected)
 const isCI = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true';

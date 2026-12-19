@@ -16,7 +16,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ├── server/              # Node.js backend (Express + Better Auth + Drizzle ORM)
 ├── scripts/             # Infrastructure validation (Deployment scripts)
 ├── _bmad-output/        # B-MAD artifacts (PRD, Architecture, UX Design, Epics)
-├── docker-compose.yml   # Local development environment
+├── docker-compose.yml   # Infrastructure: postgres, backup, whisper (Coolify compose app)
+├── docker-compose.app.yml # API + client for local runs and CI (Coolify Dockerfile apps in prod)
 └── package.json         # Root workspace configuration
 ```
 
@@ -54,7 +55,7 @@ npm run test:rls             # Test RLS policies
 
 ### Docker
 ```bash
-docker-compose up -d --build     # Start full stack (server + client + postgres)
+docker-compose up -d --build     # Start full stack (COMPOSE_FILE in .env adds docker-compose.app.yml)
 docker-compose down              # Stop all services
 docker-compose logs -f           # View logs from all services
 ```
@@ -313,7 +314,7 @@ npm run --prefix server test:rls  # Test Row-Level Security policies
 ```
 
 **Infrastructure Validation** (`scripts/validate-deployment.ts`):
-- Verifies `docker-compose.yml` has no fixed host ports
+- Verifies the compose files have no fixed host ports and `docker-compose.yml` holds no app service
 - Checks that `docker-compose.override.yml` exists and is git-ignored
 - Validates Service Worker correctly bypasses `/api` routes
 - Ensures `.env.example` keys are consistent
@@ -469,10 +470,8 @@ VITE_API_URL=http://localhost:3000/api
 - **Production**:
   - Client: `https://journal.philapps.com`
   - API: `https://api.journal.philapps.com`
-- **Preview (PR-based)**:
-  - Template: `https://{{pr_id}}.journal.philapps.com`
-  - API Template: `https://api-{{pr_id}}.journal.philapps.com`
-  - Requires wildcard DNS (`*.journal`) pointing to VPS IP
+- **Preview (PR-based)**: off since the split into separate apps (a preview API would share the
+  production database). Validate PRs in CI and locally instead.
 
 **Client container** (`client/nginx.conf`, `client/security-headers.conf`): gzip, `/assets/` cached
 for a year (`immutable`, hashed names), `index.html`/`sw.js`/`manifest.json` revalidated, and
@@ -493,9 +492,26 @@ tests in CI). The API sets its own headers (`server/src/server.ts`). `sw.js` cac
 - Coolify handles containerization, build, and service restart
 - Environment variables on VPS managed through Coolify dashboard
 
+**Coolify layout** (three apps, project Journal):
+- **Compose app** (`docker-compose.yml`): db, backup, whisper. "Connect to predefined network"
+  is on, so its containers join the `coolify` network as `db-<app uuid>` and
+  `whisper-<app uuid>`; watch paths `docker-compose.yml` and `backup/**`, so app changes don't
+  restart the database. No domains.
+- **journal-api** (Dockerfile, base directory `/server`, port 3000, health check `/health`,
+  network alias `journal-api`, domain `https://api.journal.philapps.com`). `DATABASE_URL`,
+  `DATABASE_ADMIN_URL` and `WHISPER_URL` use the full container names above (never the bare
+  `db`, another app on the shared network may have one).
+- **journal-web** (Dockerfile, base directory `/client`, port 80, health check `/`, domain
+  `https://journal.philapps.com`). `VITE_*` variables are build-time.
+- Health checks enabled on both apps = rolling updates: the new container must be healthy
+  before Traefik moves traffic and the old one gets SIGTERM.
+- PR previews are off: a preview API would run against the production database.
+- Environment changes for the API or the client: update the Coolify app *and*
+  `docker-compose.app.yml` (local/CI).
+
 **Before Merging to Main**:
 - Ensure all tests pass: `npm run test:all`
-- Run infrastructure validation: `npm run test:infra` (validates docker-compose.yml compliance)
+- Run infrastructure validation: `npm run test:infra` (no fixed ports, infra-only docker-compose.yml)
 - Test RLS policies: `npm run --prefix server test:rls`
 - Code is automatically deployed to production on merge
 
