@@ -41,3 +41,38 @@ input::-webkit-credentials-auto-fill-button {
   pointer-events: none;
   position: absolute;
 }
+
+/* Voice input in progress: three dots after the text, lit one after the other like a
+   "typing" indicator, while more transcript may still arrive. Each dot's colour is a
+   registered custom property so the three can be animated with staggered delays. */
+@property --dot-1 { syntax: '<color>'; inherits: false; initial-value: rgb(61 141 136 / 0.3); }
+@property --dot-2 { syntax: '<color>'; inherits: false; initial-value: rgb(61 141 136 / 0.3); }
+@property --dot-3 { syntax: '<color>'; inherits: false; initial-value: rgb(61 141 136 / 0.3); }
+[contenteditable][data-transcribing="true"]::after {
+  content: '';
+  display: inline-block;
+  width: 1.6em;
+  height: 0.5em;
+  margin-left: 0.3em;
+  vertical-align: middle;
+  pointer-events: none;
+  background:
+    radial-gradient(circle closest-side, var(--dot-1) 90%, transparent) 0 50% / 0.5em 0.5em no-repeat,
+    radial-gradient(circle closest-side, var(--dot-2) 90%, transparent) 50% 50% / 0.5em 0.5em no-repeat,
+    radial-gradient(circle closest-side, var(--dot-3) 90%, transparent) 100% 50% / 0.5em 0.5em no-repeat;
+  animation:
+    transcribing-dot-1 1.2s ease-in-out infinite,
+    transcribing-dot-2 1.2s ease-in-out 0.2s infinite,
+    transcribing-dot-3 1.2s ease-in-out 0.4s infinite;
+}
+/* With no text yet the placeholder is hidden, so the dots stand alone. */
+[contenteditable][data-transcribing="true"][data-empty="true"]::before {
+  content: none;
+}
+@keyframes transcribing-dot-1 { 0%, 60%, 100% { --dot-1: rgb(61 141 136 / 0.3); } 30% { --dot-1: rgb(61 141 136); } }
+@keyframes transcribing-dot-2 { 0%, 60%, 100% { --dot-2: rgb(61 141 136 / 0.3); } 30% { --dot-2: rgb(61 141 136); } }
+@keyframes transcribing-dot-3 { 0%, 60%, 100% { --dot-3: rgb(61 141 136 / 0.3); } 30% { --dot-3: rgb(61 141 136); } }
+@media (prefers-reduced-motion: reduce) {
+  [contenteditable][data-transcribing="true"]::after { animation: none; }
+}
+
