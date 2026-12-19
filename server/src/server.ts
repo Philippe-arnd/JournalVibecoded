@@ -57,7 +57,6 @@ app.use("/api/auth", (req, res, next) => {
 });
 
 app.get("/health", (req, res) => {
-    if (isDraining()) return void res.status(503).send("Draining");
     res.status(200).send("OK");
 });
 
@@ -87,7 +86,7 @@ if (process.env.NODE_ENV !== "test") {
 
     // Deploys stop the old container with SIGTERM once the new one is healthy, but Traefik
     // keeps routing here until Docker reports it dead (src/lifecycle.ts). So: keep serving for
-    // DRAIN_MS (/health at 503), then stop accepting, let open requests end (a transcription
+    // DRAIN_MS (/health stays 200: uptime probes would count a 503 as downtime), then stop accepting, let open requests end (a transcription
     // takes up to ~20s) and exit. Hard exit 20s after the drain: 28s total, under Coolify's
     // 30s stop timeout. Ctrl-C (SIGINT, local dev) skips the drain.
     let stopping = false;
