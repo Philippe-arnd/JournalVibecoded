@@ -1,4 +1,8 @@
-# Preview Deployment Test
+# Infrastructure only: Postgres, nightly backup, Whisper. Deployed by Coolify as one compose
+# app; the API and the web client are separate Dockerfile apps (rolling updates, no downtime)
+# that reach these services by container name over the shared "coolify" network.
+# Locally and in CI, docker-compose.app.yml adds the API and the client back
+# (COMPOSE_FILE in .env, see .env.example).
 services:
   db:
     image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
@@ -55,43 +59,6 @@ services:
       retries: 3
       start_period: 10m
 
-  server:
-    build: ./server
-    restart: always
-    # Time to drain in-flight requests on SIGTERM (src/server.ts exits by 25s)
-    stop_grace_period: 30s
-    environment:
-      - DATABASE_URL=${DATABASE_URL}
-      - DATABASE_ADMIN_URL=${DATABASE_ADMIN_URL}
-      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}
-      # Encryption at rest (server/src/crypto/entryCrypto.ts). ENTRY_ENCRYPTION_KEY: 32 random bytes,
-      # base64; losing it loses every entry, keep a copy outside the server. LEGACY: the old
-      # browser key, only to read data written before server-side encryption.
-      - ENTRY_ENCRYPTION_KEY=${ENTRY_ENCRYPTION_KEY}
-      - LEGACY_ENCRYPTION_KEY=${VITE_ENCRYPTION_KEY:-}
-      - BETTER_AUTH_URL=${BETTER_AUTH_URL}
-      - CLIENT_URL=${CLIENT_URL}
-      - RESEND_API_KEY=${RESEND_API_KEY}
-      - EMAIL_FROM=${EMAIL_FROM}
-      - TEST_USER_EMAIL=${TEST_USER_EMAIL}
-      - TEST_USER_PWD=${TEST_USER_PWD}
-      - WHISPER_URL=${WHISPER_URL:-http://whisper:9000}
-      - WHISPER_LANGUAGE=${WHISPER_LANGUAGE:-fr}
-      - PORT=3000
-      # OpenLens server SDK (server/src/openlens.ts): defaults to the browser's host and key
-      - OPENLENS_HOST=${OPENLENS_HOST:-${VITE_OPENLENS_HOST:-}}
-      - OPENLENS_KEY=${OPENLENS_KEY:-${VITE_OPENLENS_KEY:-}}
-      - SOURCE_COMMIT=${SOURCE_COMMIT:-}
-    depends_on:
-      db:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://127.0.0.1:3000/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 60s
-
   # Self-hosted speech-to-text. Never exposed publicly: only the server container
   # talks to it, over the internal network. First boot downloads the model (~500MB
   # for `small`), hence the long start_period.
@@ -121,28 +88,6 @@ services:
       timeout: 10s
       retries: 10
       start_period: 600s
-
-  client:
-    build:
-      context: ./client
-      args:
-        - VITE_API_URL=${VITE_API_URL}
-        - VITE_OPENLENS_HOST=${VITE_OPENLENS_HOST:-}
-        - VITE_OPENLENS_KEY=${VITE_OPENLENS_KEY:-}
-        - SOURCE_COMMIT=${SOURCE_COMMIT:-}
-    environment:
-      # OpenLens API token (write scope): uploads the bundle's source maps at start
-      # (client/openlens-sourcemaps.sh). Empty: nothing is uploaded.
-      - OPENLENS_SOURCEMAP_TOKEN=${OPENLENS_SOURCEMAP_TOKEN:-}
-    restart: always
-    depends_on:
-      server:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://127.0.0.1:80/"]
-      interval: 20s
-      timeout: 5s
-      retries: 3
 
 volumes:
   postgres_data:

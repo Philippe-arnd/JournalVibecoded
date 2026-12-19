@@ -27,6 +27,7 @@ jobs:
     with:
       use-compose: true
       compose-env-content: |
+        COMPOSE_FILE=docker-compose.yml:docker-compose.app.yml
         DATABASE_URL=postgresql://app_user:app_password@db:5432/journal
         DATABASE_ADMIN_URL=postgresql://postgres:password@db:5432/journal
         BETTER_AUTH_SECRET=test-secret-key-docker-ci-minimum-32-characters
