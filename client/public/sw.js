@@ -1,31 +1,59 @@
-// Minimal service worker to enable PWA installability
-const CACHE_NAME = 'journal-app-v2';
+// Service worker: PWA installability plus an app-shell cache, so the app starts from disk and
+// still opens offline (the timeline then comes from its IndexedDB copy, utils/entryCache.js).
+// Never touches API calls, cross-origin requests or non-GET methods.
+const CACHE_NAME = 'journal-shell-v3';
 
-self.addEventListener('install', (_event) => {
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(clients.claim());
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter((name) => name !== CACHE_NAME).map((name) => caches.delete(name)));
+    await clients.claim();
+  })());
 });
+
+async function cacheFirst(request) {
+  const cache = await caches.open(CACHE_NAME);
+  const hit = await cache.match(request);
+  if (hit) return hit;
+  const response = await fetch(request);
+  if (response.ok) cache.put(request, response.clone());
+  return response;
+}
+
+// Pages: always the network when it answers (a new release lands at once), the cached shell
+// when offline.
+async function networkFirstShell(request) {
+  const cache = await caches.open(CACHE_NAME);
+  try {
+    const response = await fetch(request);
+    if (response.ok) cache.put('/index.html', response.clone());
+    return response;
+  } catch (error) {
+    const shell = await cache.match('/index.html');
+    if (shell) return shell;
+    throw error;
+  }
+}
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // Only handle same-origin GET requests. Everything else (cross-origin API on
-  // another subdomain, analytics POSTs, non-GET methods) must go straight
-  // to the network: proxying them through respondWith() breaks CORS preflights and
+  // Only same-origin GETs. Everything else (the API on another subdomain, analytics POSTs) goes
+  // straight to the network: proxying them through respondWith() breaks CORS preflights and
   // fails with NS_ERROR_INTERCEPTION_FAILED.
-  if (url.origin !== self.location.origin || event.request.method !== 'GET') {
-    return;
-  }
+  if (url.origin !== self.location.origin || event.request.method !== 'GET') return;
+  // Same-origin /api (the health probe): untouched, crucial for auth and SSL/CORS.
+  if (url.pathname.startsWith('/api')) return;
 
-  // Skip interception for API calls to let the browser handle them directly
-  // This is crucial for authentication and SSL/CORS issues
-  if (url.pathname.startsWith('/api')) {
-    return;
+  if (url.pathname.startsWith('/assets/')) {
+    // Hashed file names: a cached copy is always the right one.
+    event.respondWith(cacheFirst(event.request));
+  } else if (event.request.mode === 'navigate') {
+    event.respondWith(networkFirstShell(event.request));
   }
-
-  // For everything else, proceed with standard fetch
-  event.respondWith(fetch(event.request));
+  // Anything else (icons, manifest): the browser's normal handling.
 });

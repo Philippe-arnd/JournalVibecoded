@@ -12,14 +12,9 @@ import PasswordConfirmation from '../components/PasswordConfirmation';
 import { lensTrack } from '../openlens';
 import { useInstallApp } from '../utils/useInstallApp';
 import { loadSectionAudio, unlockAudioElement } from '../services/audioService';
+import { getLocalDateStr } from '../utils/date';
 
 // Helper for local YYYY-MM-DD
-const getLocalDateStr = (date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
 
 export default function HomeView({ onStartNew, entries, onEdit, onDelete }) {
   const { signOut } = useAuth();
@@ -225,12 +220,12 @@ export default function HomeView({ onStartNew, entries, onEdit, onDelete }) {
 function TimelineView({ entries, onStartNew, onEdit, onDelete }) {
   // 1. Grouping Logic
   const groupedEntries = entries.reduce((groups, entry) => {
-    const date = new Date(entry.entry_date);
+    const date = new Date(`${entry.entry_date}T00:00:00`); // local midnight, not UTC
     const day = date.getDay();
     // Calculate Monday of the week
     const diff = date.getDate() - day + (day === 0 ? -6 : 1);
     const monday = new Date(date.setDate(diff));
-    const weekKey = monday.toISOString().split('T')[0];
+    const weekKey = getLocalDateStr(monday);
     
     // Create label (e.g., "Jan 12 - Jan 18")
     const sunday = new Date(monday);
@@ -432,7 +427,7 @@ function CalendarView({ entries, onStartNew, onEdit, onDelete }) {
 
 function TimelineCard({ entry, onEdit, onDelete }) {
   const [isExpanded, setIsExpanded] = useState(false);
-  const dateObj = new Date(entry.entry_date);
+  const dateObj = new Date(`${entry.entry_date}T00:00:00`);
   const day = dateObj.getDate();
   const month = dateObj.toLocaleDateString('en-US', { month: 'short' });
   const weekday = dateObj.toLocaleDateString('en-US', { weekday: 'long' });

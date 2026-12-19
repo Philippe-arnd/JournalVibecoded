@@ -1,5 +1,6 @@
 import { encrypt, decrypt, CIPHERTEXT_PREFIX, hasEncryptionKey } from '../utils/encryption';
 import { readTimeline, writeTimeline } from '../utils/entryCache';
+import { getLocalDateStr } from '../utils/date';
 
 const VITE_API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 const API_URL = `${VITE_API_URL}/api`;
@@ -157,21 +158,9 @@ export const entryService = {
     return decryptList(merged);
   },
 
-  // READ: Get today's entry if it exists
-  async getTodayEntry() {
-    const data = await apiRequest('/entries/today');
-    if (!data) return null;
-
-    const entry = toClientEntry(data);
-
-    // Decrypt sensitive fields
-    return decryptEntry(entry);
-  },
-
   // CREATE / UPDATE: Save entry data
-  async saveEntry(entryData) {
-    const today = new Date().toISOString().split('T')[0];
-    const entryDate = entryData.entry_date || today;
+  async saveEntry(entryData, { keepalive = false } = {}) {
+    const entryDate = entryData.entry_date || getLocalDateStr();
 
     // Encrypt sensitive fields
     const encryptedData = { ...entryData };
@@ -188,6 +177,7 @@ export const entryService = {
 
     const data = await apiRequest('/entries', {
         method: 'POST',
+        keepalive,
         body: JSON.stringify({
             entry_date: entryDate,
             ...encryptedData

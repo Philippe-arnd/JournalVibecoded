@@ -411,7 +411,7 @@ Edit `.github/workflows/security-performance.yml`:
 
 **Frontend Styling** (Tailwind CSS 4.0)
 - Custom color palette: `journal-50`, `journal-200`, `journal-500`, `journal-900`, `journal-accent`
-- Fonts: Inter (body), Fraunces (headings)
+- Fonts: system UI font (body), Fraunces (headings, bundled via `@fontsource-variable/fraunces`, no Google Fonts)
 - Framer Motion for animations (card stack transitions, swipe gestures)
 
 ### Environment Variables
@@ -456,6 +456,13 @@ VITE_API_URL=http://localhost:3000/api
   - Template: `https://{{pr_id}}.journal.philapps.com`
   - API Template: `https://api-{{pr_id}}.journal.philapps.com`
   - Requires wildcard DNS (`*.journal`) pointing to VPS IP
+
+**Client container** (`client/nginx.conf`, `client/security-headers.conf`): gzip, `/assets/` cached
+for a year (`immutable`, hashed names), `index.html`/`sw.js`/`manifest.json` revalidated, and
+security headers on every location (HSTS, nosniff, Referrer-Policy, X-Frame-Options, a minimal
+CSP: frame-ancestors/base-uri/object-src/form-action only — the full policy waits for browser
+tests in CI). The API sets its own headers (`server/src/server.ts`). `sw.js` caches the app shell
+(assets cache-first, pages network-first with the cached shell as offline fallback).
 
 **Critical Deployment Rules**:
 1. **Port Mapping**: Never use fixed host port mappings (e.g., `3000:3000`) in `docker-compose.yml`. Coolify manages routing internally. Use `docker-compose.override.yml` (git-ignored) for local development only.

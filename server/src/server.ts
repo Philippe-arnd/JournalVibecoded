@@ -5,19 +5,30 @@ import { auth } from "./auth";
 import entriesRouter from "./routes/entries";
 import transcribeRouter from "./routes/transcribe";
 import { lensRequests, lensErrors } from "./openlens";
+import { LOCAL_DEV_ORIGINS } from "./origins";
 
 const app = express();
 
 app.set('trust proxy', true);
+app.disable('x-powered-by');
+
+// API responses are JSON or audio bytes, never pages: nothing may sniff, frame or embed them.
+app.use((_req, res, next) => {
+    res.set({
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-site",
+    });
+    next();
+});
 
 // OpenLens route stats and runtime health: first, so every request counts
 app.use(lensRequests());
 
-const allowedOrigins = [
-    process.env.CLIENT_URL,
-    "http://localhost:5173",
-    "http://127.0.0.1:5173"
-].filter(Boolean) as string[];
+const allowedOrigins = [process.env.CLIENT_URL, ...LOCAL_DEV_ORIGINS].filter(Boolean) as string[];
 
 app.use(cors({
     origin: allowedOrigins,

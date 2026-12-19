@@ -1,7 +1,8 @@
-import { lazy, Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext';
 import { entryService } from './services/entryService';
+import { getLocalDateStr } from './utils/date';
 import LandingView from './views/LandingView';
 import LoginView from './views/LoginView';
 import { Loader2 } from 'lucide-react';
@@ -29,47 +30,10 @@ function PageLoader() {
   );
 }
 
-// Helper to calculate streak from entries
-function calculateStreak(entries) {
-  if (!entries || entries.length === 0) return 0;
-
-  // Entries are sorted by date desc
-  const today = new Date().toISOString().split('T')[0];
-  const yesterdayDate = new Date();
-  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-  const yesterday = yesterdayDate.toISOString().split('T')[0];
-  
-  const latestEntry = entries[0];
-  if (!latestEntry) return 0;
-  
-  const latestDate = latestEntry.entry_date;
-  
-  // If latest entry is not today or yesterday, streak is broken
-  if (latestDate !== today && latestDate !== yesterday) {
-      return 0;
-  }
-  
-  let currentStreak = 1;
-  let currentDate = new Date(latestDate);
-  
-  for (let i = 1; i < entries.length; i++) {
-      currentDate.setDate(currentDate.getDate() - 1);
-      const expectedDateStr = currentDate.toISOString().split('T')[0];
-      
-      if (entries[i].entry_date === expectedDateStr) {
-          currentStreak++;
-      } else {
-          break;
-      }
-  }
-  
-  return currentStreak;
-}
 
 function App() {
   const { user, loading: authLoading, passwordRecoveryMode } = useAuth();
   const [entries, setEntries] = useState([]);
-  const streak = useMemo(() => calculateStreak(entries), [entries]);
   const [dataLoading, setDataLoading] = useState(false);
   // Read through a ref so loadData does not depend on `entries`: depending on entries.length
   // (or on the `user` object, which is a new reference on every session refetch) recreated
@@ -177,7 +141,6 @@ function App() {
           user ? (
             <AuthenticatedHome 
               entries={entries} 
-              streak={streak} 
               refreshData={loadData} 
               loading={dataLoading} 
             />
@@ -202,7 +165,7 @@ function App() {
 }
 
 // Component for authenticated home route
-function AuthenticatedHome({ entries, streak, refreshData, loading }) {
+function AuthenticatedHome({ entries, refreshData, loading }) {
   const navigate = useNavigate();
 
   // Refresh data in background on mount
@@ -218,7 +181,7 @@ function AuthenticatedHome({ entries, streak, refreshData, loading }) {
       const existingEntry = entries.find(e => e.entry_date === entry_date);
       navigate('/create', { state: { entry: existingEntry || { entry_date } } });
     } else {
-      const today = new Date().toISOString().split('T')[0];
+      const today = getLocalDateStr();
       const todayEntry = entries.find(e => e.entry_date === today);
       navigate('/create', { state: { entry: todayEntry || null } });
     }
@@ -253,7 +216,6 @@ function AuthenticatedHome({ entries, streak, refreshData, loading }) {
     <div className="min-h-screen bg-journal-50 font-sans text-journal-900">
       <HomeView
         entries={entries}
-        streak={streak}
         onStartNew={handleStartNew}
         onEdit={handleEditEntry}
         onDelete={handleDeleteEntry}
