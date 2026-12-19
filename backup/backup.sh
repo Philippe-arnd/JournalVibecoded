@@ -7,6 +7,11 @@
 set -eu
 
 : "${PGHOST:=db}" "${PGUSER:=postgres}" "${PGDATABASE:=journal}"
+# The app's own connection string wins over the PG* defaults: POSTGRES_DB is not necessarily the
+# database the app uses (in prod it named an empty one, and every dump was 1 KB of nothing).
+DB="${BACKUP_DATABASE_URL:-}"
+# Runs a libpq tool against that database (quoted: the URL may hold ?, & or %).
+on_db() { if [ -n "$DB" ]; then "$@" --dbname="$DB"; else "$@"; fi; }
 : "${BACKUP_HOUR:=3}" "${BACKUP_KEEP_LOCAL:=14}" "${BACKUP_KEEP_DAYS:=30}"
 : "${BACKUP_S3_PREFIX:=journal}"
 export PGHOST PGUSER PGDATABASE
@@ -29,17 +34,22 @@ if s3_enabled; then
 fi
 
 backup() {
-  until pg_isready -q; do log "waiting for the database"; sleep 10; done
+  until on_db pg_isready -q; do log "waiting for the database"; sleep 10; done
   name="journal-$(date '+%Y%m%d-%H%M%S').dump"
   tmp="$DIR/.$name.partial"
-  if ! pg_dump --format=custom --compress=9 --file="$tmp"; then
+  if ! on_db pg_dump --format=custom --compress=9 --file="$tmp"; then
     log "ERROR pg_dump failed"; rm -f "$tmp"; return 1
   fi
   if ! pg_restore --list "$tmp" > /dev/null; then
     log "ERROR dump unreadable, discarded"; rm -f "$tmp"; return 1
   fi
+  # A dump of the wrong database is valid but useless: require the entries table's data.
+  if ! pg_restore --list "$tmp" | grep -q "TABLE DATA public entries "; then
+    log "ERROR dump has no entries table data: wrong database? discarded"; rm -f "$tmp"; return 1
+  fi
   mv "$tmp" "$DIR/$name"
-  log "OK $name ($(du -h "$DIR/$name" | cut -f1))"
+  entries=$(on_db psql -At -c "select count(*) from entries" 2>/dev/null || echo "?")
+  log "OK $name ($(du -h "$DIR/$name" | cut -f1), $entries entries)"
 
   # Local retention: newest first, drop the rest.
   # shellcheck disable=SC2012 # our own file names, no spaces
