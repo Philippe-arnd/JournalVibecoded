@@ -525,6 +525,11 @@ every night at `BACKUP_HOUR` (Europe/Paris): `pg_dump --format=custom`, verified
 healthcheck turns unhealthy when no dump is younger than ~26h. Without `BACKUP_S3_SECRET` the
 log says `WARN ... NOT off the server`.
 
+It dumps the database named in `DATABASE_ADMIN_URL` (`BACKUP_DATABASE_URL`), not `POSTGRES_DB`:
+in prod the two differ, and the first version of this service dumped an empty database. A dump
+without the `entries` table data is rejected (`ERROR ... wrong database?`), and every good dump
+logs its entry count (`OK journal-....dump (120K, 11 entries)`): check that number.
+
 Restore (into the running db container):
 ```bash
 docker cp journal-YYYYMMDD-HHMMSS.dump <db-container>:/tmp/r.dump
