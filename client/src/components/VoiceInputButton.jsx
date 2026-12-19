@@ -4,11 +4,14 @@ import { transcribeAudio } from '../services/transcriptionService';
 import { getTranscriptionLanguage } from '../utils/transcriptionLanguage';
 import { lensTrack } from '../openlens';
 import { unlockAudioElement } from '../services/audioService';
+import { createSegmenter } from '../utils/speechSegmenter';
 
 // Recording is capped at 60s client-side to keep audio payloads small
 // (stored encrypted, apart from the entry text, see services/audioService.js)
 // and to bound the work handed to the transcription service.
 const MAX_RECORDING_SECONDS = 60;
+// End of the transcript so far, passed to whisper as context for the next segment.
+const PROMPT_CHARS = 200;
 const AUDIO_MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
 
 const isRecordingSupported = () =>
@@ -43,6 +46,29 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
   // Set when play was pressed before the recording was downloaded: play once it arrives.
   const playWhenReadyRef = useRef(false);
 
+  // Progressive transcription (utils/speechSegmenter.js): segments are transcribed one after the
+  // other while recording, each with the end of the text so far as context for whisper.
+  const audioContextRef = useRef(null);
+  const segmenterRef = useRef(null);
+  const segmenterDoneRef = useRef(null);
+  const transcriptQueueRef = useRef(Promise.resolve());
+  const transcriptSoFarRef = useRef('');
+  const segmentResultRef = useRef({ texts: 0, error: null });
+
+  const enqueueSegment = (blob) => {
+    transcriptQueueRef.current = transcriptQueueRef.current.then(async () => {
+      try {
+        const text = await transcribeAudio(blob, getTranscriptionLanguage(), transcriptSoFarRef.current);
+        if (!text || !mountedRef.current) return;
+        transcriptSoFarRef.current = `${transcriptSoFarRef.current} ${text}`.trim().slice(-PROMPT_CHARS);
+        segmentResultRef.current.texts += 1;
+        await onTranscript(text);
+      } catch (error) {
+        segmentResultRef.current.error = error;
+      }
+    });
+  };
+
   const mediaRecorderRef = useRef(null);
   const streamRef = useRef(null);
   const chunksRef = useRef([]);
@@ -56,6 +82,14 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
   const busy = status === 'processing' || status === 'transcribing';
 
   const releaseResources = useCallback(() => {
+    if (segmenterRef.current) {
+      segmenterRef.current.stop();
+      segmenterRef.current = null;
+    }
+    if (audioContextRef.current) {
+      audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
@@ -86,6 +120,10 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
   }, [audioSrc]);
 
   const stopRecording = useCallback(() => {
+    if (segmenterRef.current) {
+      segmenterDoneRef.current = segmenterRef.current.stop();
+      segmenterRef.current = null;
+    }
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
       mediaRecorderRef.current.stop();
     }
@@ -94,10 +132,21 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
   const startRecording = async () => {
     setErrorMessage(null);
     if (audioRef.current) audioRef.current.pause();
+    // Created inside the tap, before any await: iOS only starts an AudioContext from a gesture.
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    try {
+      audioContextRef.current = AudioContextClass ? new AudioContextClass() : null;
+    } catch {
+      audioContextRef.current = null;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
       chunksRef.current = [];
+      transcriptQueueRef.current = Promise.resolve();
+      transcriptSoFarRef.current = '';
+      segmentResultRef.current = { texts: 0, error: null };
+      segmenterDoneRef.current = null;
 
       const mimeType = pickAudioMimeType();
       const recorder = new MediaRecorder(stream, {
@@ -130,13 +179,29 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
 
         setStatus('transcribing');
         try {
-          const text = await transcribeAudio(blob, getTranscriptionLanguage());
-          if (!mountedRef.current) return;
-          if (text) {
-            onTranscript(text);
-            lensTrack('voice_transcribed');
+          if (segmenterDoneRef.current) {
+            // Segments were transcribed while recording: only the last ones are left.
+            await segmenterDoneRef.current;
+            await transcriptQueueRef.current;
+            if (!mountedRef.current) return;
+            const { texts, error } = segmentResultRef.current;
+            if (texts > 0) lensTrack('voice_transcribed');
+            if (error) {
+              setErrorMessage(texts > 0
+                ? "Une partie de l'enregistrement n'a pas pu être transcrite. L'audio a été conservé."
+                : error.message);
+            } else if (texts === 0) {
+              setErrorMessage("Aucune parole n'a été reconnue, l'audio a été conservé.");
+            }
           } else {
-            setErrorMessage("Aucune parole n'a été reconnue, l'audio a été conservé.");
+            const text = await transcribeAudio(blob, getTranscriptionLanguage());
+            if (!mountedRef.current) return;
+            if (text) {
+              await onTranscript(text);
+              lensTrack('voice_transcribed');
+            } else {
+              setErrorMessage("Aucune parole n'a été reconnue, l'audio a été conservé.");
+            }
           }
         } catch (error) {
           if (mountedRef.current) setErrorMessage(error.message);
@@ -149,6 +214,11 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
       };
 
       recorder.start();
+      segmenterRef.current = createSegmenter(stream, {
+        audioContext: audioContextRef.current,
+        mimeType: recorder.mimeType || mimeType,
+        onSegment: enqueueSegment,
+      });
       setStatus('recording');
 
       let seconds = 0;
@@ -160,6 +230,7 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
         }
       }, 1000);
     } catch {
+      releaseResources();
       setErrorMessage('Microphone inaccessible. Vérifiez les permissions.');
       setStatus('idle');
     }

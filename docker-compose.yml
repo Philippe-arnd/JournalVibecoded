@@ -61,6 +61,9 @@ services:
       - ASR_MODEL=${WHISPER_MODEL:-small}
       # int8 quantisation: the VPS has no GPU, and float32 would be ~3x slower.
       - ASR_COMPUTE_TYPE=int8
+      # Match the 3-CPU limit below: more threads than CPUs only adds contention. Beam size stays
+      # at the default (5): a smaller one is faster but loses accuracy.
+      - ASR_CPU_THREADS=${WHISPER_CPU_THREADS:-3}
       - ASR_MODEL_PATH=/data/whisper
     volumes:
       - whisper_models:/data/whisper

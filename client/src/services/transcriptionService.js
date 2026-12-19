@@ -10,8 +10,13 @@ const ERROR_BY_STATUS = {
   504: "La transcription a pris trop de temps. L'audio a été conservé.",
 };
 
-export async function transcribeAudio(blob, language) {
-  const query = language ? `?language=${encodeURIComponent(language)}` : '';
+// `prompt`: the end of the text transcribed so far, when this is the next segment of the same
+// recording, so whisper keeps the context (vocabulary, punctuation) across the cut.
+export async function transcribeAudio(blob, language, prompt) {
+  const params = new URLSearchParams();
+  if (language) params.set('language', language);
+  if (prompt) params.set('prompt', prompt);
+  const query = params.toString() ? `?${params}` : '';
   const response = await fetch(`${VITE_API_URL}/api/transcribe${query}`, {
     method: 'POST',
     // Raw audio body rather than multipart: no base64 inflation, no extra
