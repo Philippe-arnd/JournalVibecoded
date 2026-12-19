@@ -11,15 +11,17 @@ import ErrorBoundary from './components/ErrorBoundary.jsx'
 
 initOpenLens()
 
-// A tab opened before a deploy asks for route chunks whose hashed names are gone: reload once
-// to pick up the new index.html (the flag stops a reload loop if the network is really down).
-window.addEventListener('vite:preloadError', () => {
+// A tab opened before a deploy asks for route chunks whose hashed names are gone: reload to
+// pick up the new index.html. At most once a minute, so a real network outage cannot loop.
+window.addEventListener('vite:preloadError', (event) => {
   try {
-    if (sessionStorage.getItem('chunk_reload')) return
-    sessionStorage.setItem('chunk_reload', '1')
+    const last = Number(sessionStorage.getItem('chunk_reload_at') || 0)
+    if (Date.now() - last < 60_000) return
+    sessionStorage.setItem('chunk_reload_at', String(Date.now()))
   } catch {
     return
   }
+  event.preventDefault()
   window.location.reload()
 })
 
