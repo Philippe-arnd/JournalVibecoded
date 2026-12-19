@@ -7,7 +7,7 @@ import transcribeRouter from "./routes/transcribe";
 import { lensRequests, lensErrors } from "./openlens";
 import { ALLOWED_ORIGINS } from "./origins";
 import { assertEncryptionConfigured } from "./crypto/entryCrypto";
-import { DRAIN_MS, isDraining, startDraining } from "./lifecycle";
+import { DRAIN_MS, INFLIGHT_WAIT_MS, isDraining, startDraining, trackInflight, waitForIdle } from "./lifecycle";
 
 const app = express();
 
@@ -16,6 +16,7 @@ app.disable('x-powered-by');
 
 // While draining (SIGTERM), close each connection after its response so no idle keep-alive
 // socket from Traefik is cut under a request at close time.
+app.use(trackInflight);
 app.use((_req, res, next) => {
     if (isDraining()) res.set("Connection", "close");
     next();
@@ -84,28 +85,33 @@ if (process.env.NODE_ENV !== "test") {
         console.log(`Server running on port ${PORT}`);
     });
 
+    // Node's default keep-alive (5s) is shorter than Traefik's idle timeout (90s): Traefik would
+    // reuse a socket Node just closed and answer 502.
+    server.keepAliveTimeout = 95_000;
+    server.headersTimeout = 96_000;
+
     // Deploys stop the old container with SIGTERM once the new one is healthy, but Traefik
     // keeps routing here until Docker reports it dead (src/lifecycle.ts). So: keep serving for
-    // DRAIN_MS (/health stays 200: uptime probes would count a 503 as downtime), then stop accepting, let open requests end (a transcription
-    // takes up to ~20s) and exit. Hard exit 20s after the drain: 28s total, under Coolify's
-    // 30s stop timeout. Ctrl-C (SIGINT, local dev) skips the drain.
+    // DRAIN_MS (/health stays 200: uptime probes would count a 503 as downtime), wait for the
+    // requests in flight (a transcription takes up to ~20s), then exit. The listener stays open
+    // until the process exits: closing it earlier refuses requests Traefik still sends.
+    // 8s + 20s max, under Coolify's 30s stop timeout. Ctrl-C (SIGINT, local dev) skips the
+    // drain; a second signal exits at once.
     let stopping = false;
     const shutdown = (signal: string) => {
-        if (stopping) return;
+        if (stopping) {
+            console.log(`${signal} received again: exiting now`);
+            process.exit(1);
+        }
         stopping = true;
         const drain = signal === "SIGTERM" ? DRAIN_MS : 0;
-        console.log(`${signal} received: serving ${drain}ms more, then draining connections`);
+        console.log(`${signal} received: serving ${drain}ms more, then waiting for open requests`);
         startDraining();
-        setTimeout(() => {
-            server.close(() => {
-                console.log("Server closed");
-                process.exit(0);
-            });
+        setTimeout(async () => {
             server.closeIdleConnections();
-            setTimeout(() => {
-                console.warn("Drain timeout: exiting with requests still open");
-                process.exit(0);
-            }, 20_000).unref();
+            await waitForIdle(INFLIGHT_WAIT_MS);
+            console.log("Shutdown: no request left open, exiting");
+            process.exit(0);
         }, drain);
     };
     process.on("SIGTERM", () => shutdown("SIGTERM"));

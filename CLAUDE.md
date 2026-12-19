@@ -260,8 +260,15 @@ outside the server.
      review and commit the SQL. The container applies it at boot (`src/scripts/migrate.ts`).
      Never edit an applied migration; keep changes expand/contract (see below).
    - `0000_baseline` is the schema as of 2026-12-19. Databases created earlier by
-     `drizzle-kit push` (production included) have it recorded as applied, not run.
-     `db:push` is for throwaway local databases only.
+     `drizzle-kit push` (production included) have it recorded as applied, not run. Only if they
+     have every table and column of the baseline: a database behind it makes boot fail (bring it
+     up with `drizzle-kit push` as an admin first).
+   - The image never generates migrations; PR Validation fails when `schema.ts` changed without
+     its committed migration. Migration timestamps must increase (`migrations.test.ts`): after
+     rebasing onto a branch that added one, delete yours and run `db:generate` again.
+   - `apply-rls-prod.ts` fails the boot when it cannot apply the policies or grants (the
+     previous container keeps serving during a rolling update).
+   - `db:push` is for throwaway local databases only.
    - If new tables: Add RLS policies in `server/src/scripts/apply-rls-prod.ts`
 
 2. **Backend changes**:
@@ -541,9 +548,12 @@ old bundles open (and cached by the service worker) for days. So:
   the new one is healthy, but Traefik routes to it until Docker reports it dead (~2s refresh):
   closing the listeners at SIGTERM drops those requests (measured on Kanban: a 502 and a hang
   per deploy, coollabsio/coolify#8627). The API (`src/server.ts`, `src/lifecycle.ts`) serves
-  `SHUTDOWN_DRAIN_MS` (8s) more with `Connection: close` (`/health` stays 200: uptime probes would count a 503 as downtime), then stops
-  accepting and lets open requests end (transcriptions, up to 20s more; 28s total, under
-  Coolify's 30s kill; CMD uses `exec` so node gets the signal). The web container
+  `SHUTDOWN_DRAIN_MS` (8s, capped at 9s, invalid values fall back to 8s) more with
+  `Connection: close` (`/health` stays 200: uptime probes would count a 503 as downtime), then
+  waits for open requests (transcriptions, up to 20s more; 28s total, under Coolify's 30s kill;
+  CMD uses `exec` so node gets the signal) and exits. The listener stays open until the process
+  exits: closing it earlier refuses requests Traefik still sends (502). `keepAliveTimeout` is
+  95s, above Traefik's 90s idle timeout, so Traefik never reuses a socket Node just closed. The web container
   (`client/drain-entrypoint.sh`) keeps nginx up `SHUTDOWN_DRAIN_SECONDS` (8s), then sends it
   QUIT (graceful). Keep both.
 - **Stale tabs** reload on `vite:preloadError` (missing hashed chunk after a deploy), at most

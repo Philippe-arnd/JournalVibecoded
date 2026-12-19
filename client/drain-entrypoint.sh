@@ -5,12 +5,20 @@
 # serving for SHUTDOWN_DRAIN_SECONDS, then ask it to quit gracefully (finish open requests).
 /docker-entrypoint.sh nginx -g 'daemon off;' &
 pid=$!
+draining=
 drain() {
+    draining=1
     echo "stop signal: serving ${SHUTDOWN_DRAIN_SECONDS:-8}s more, then quitting"
     sleep "${SHUTDOWN_DRAIN_SECONDS:-8}"
     kill -QUIT "$pid" 2>/dev/null
 }
 trap drain TERM QUIT INT
-# The first wait returns when a signal arrives (after its trap ran); the second waits for nginx.
+# The first wait returns when a signal arrives (after its trap ran) or when nginx exits on its
+# own; only after a signal is there an nginx left to wait for. Exit with nginx's status.
 wait "$pid"
-wait "$pid"
+rc=$?
+if [ -n "$draining" ]; then
+    wait "$pid"
+    rc=$?
+fi
+exit "$rc"
