@@ -69,7 +69,29 @@ export default app;
 
 if (process.env.NODE_ENV !== "test") {
     const PORT = process.env.PORT || 3000;
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
         console.log(`Server running on port ${PORT}`);
     });
+
+    // Deploys stop the old container with SIGTERM once traffic has moved to the new one.
+    // Finish what is in flight (a transcription takes up to ~20s) instead of cutting it:
+    // stop accepting, let open requests end, then exit. Hard exit after 25s, under the
+    // 30s stop grace period (docker-compose stop_grace_period / Coolify stop timeout).
+    let stopping = false;
+    const shutdown = (signal: string) => {
+        if (stopping) return;
+        stopping = true;
+        console.log(`${signal} received: draining connections`);
+        server.close(() => {
+            console.log("Server closed");
+            process.exit(0);
+        });
+        server.closeIdleConnections();
+        setTimeout(() => {
+            console.warn("Drain timeout: exiting with requests still open");
+            process.exit(0);
+        }, 25_000).unref();
+    };
+    process.on("SIGTERM", () => shutdown("SIGTERM"));
+    process.on("SIGINT", () => shutdown("SIGINT"));
 }

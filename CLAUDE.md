@@ -482,6 +482,23 @@ tests in CI). The API sets its own headers (`server/src/server.ts`). `sw.js` cac
 - Test RLS policies: `npm run --prefix server test:rls`
 - Code is automatically deployed to production on merge
 
+## Deploys without downtime: compatibility rules
+
+During a deploy the previous and the new version run side by side for a few seconds (rolling
+update), the API and the web client deploy independently and in no set order, and phones keep
+old bundles open (and cached by the service worker) for days. So:
+
+- **API stays backward compatible for at least one release.** New fields are optional; never
+  remove or rename a field, route or response shape that the previous client uses in the same
+  change. Breaking changes go in two steps: ship the new path, then remove the old one later.
+- **Schema changes are expand then contract.** Add a column (nullable or with a default) in one
+  release, start using it, drop the old one in a later release. The old version keeps running
+  against the new schema while the new one boots.
+- **The server drains on SIGTERM** (`src/server.ts`, 25s; CMD uses `exec` so node gets the
+  signal). Keep it: without it a deploy cuts transcriptions and uploads in flight.
+- **Stale tabs** reload on `vite:preloadError` (missing hashed chunk after a deploy), at most
+  once a minute (`main.jsx`).
+
 ## Code Quality Standards
 
 - **Linting**: Must pass `npm run lint`. ESLint is configured to allow `motion` prefixes and handle Service Worker globals.
