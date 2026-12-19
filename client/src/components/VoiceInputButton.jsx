@@ -33,7 +33,8 @@ function formatTime(seconds) {
 // `audioSrc`: a playable source already in memory (fresh take, or loaded earlier).
 // `hasStoredAudio` + `loadAudio()`: a saved recording, downloaded only when play is pressed.
 // `onAudioRecorded(blob)`: a new take; may reject if it could not be kept.
-// `onBusyChange(bool)`: true from the start of a recording until its last transcript part is in.
+// `onBusyChange(bool)`: true once the recording is stopped and until its last transcript part is in
+// (parts transcribed while still recording show up as text, with no waiting indicator).
 export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, onAudioRecorded, onTranscript, onBusyChange }) {
   const [status, setStatus] = useState('idle'); // idle | recording | processing | transcribing
   const [elapsed, setElapsed] = useState(0);
@@ -83,8 +84,8 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
   const busy = status === 'processing' || status === 'transcribing';
 
   useEffect(() => {
-    onBusyChange?.(status !== 'idle');
-  }, [status, onBusyChange]);
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
   // Unmounted mid-transcription (card swiped away): don't leave the dots on.
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
 
