@@ -37,7 +37,7 @@ postcss.config.js
 
 # Documentation
 *.md
-_bmad-output/**/*
+docs/archive/**/*
 
 # Lock files
 package-lock.json

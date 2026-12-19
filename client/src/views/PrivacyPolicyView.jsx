@@ -27,7 +27,8 @@ export default function PrivacyPolicyView() {
             <ul className="list-disc pl-5 mb-6 space-y-2">
                 <li>Account information (email address)</li>
                 <li>Journal entries (text content)</li>
-                <li>Usage statistics (streaks, feature usage)</li>
+                <li>Voice recordings you choose to attach to an entry</li>
+                <li>Usage statistics (feature usage, errors, performance), never the content of your entries</li>
             </ul>
 
             <h2 className="text-xl font-bold text-journal-900 mt-8 mb-4">2. Data Usage</h2>
@@ -36,13 +37,13 @@ export default function PrivacyPolicyView() {
             </p>
             <ul className="list-disc pl-5 mb-6 space-y-2">
                 <li>Store and retrieve your journal entries across devices.</li>
-                <li>Provide AI-powered insights (your data is processed but not used to train public models).</li>
-                <li>Improve application performance.</li>
+                <li>Transcribe your voice notes. Transcription runs on our own server: your recordings are never sent to a third-party speech or AI service.</li>
+                <li>Improve application performance and reliability.</li>
             </ul>
 
             <h2 className="text-xl font-bold text-journal-900 mt-8 mb-4">3. Data Security</h2>
             <p className="mb-4">
-                All data is encrypted in transit (via HTTPS) and at rest. We use secure cloud storage. We do not sell your personal data to third parties.
+                All data is encrypted in transit (HTTPS). Entry text and voice recordings are encrypted at rest on the server (AES-256-GCM) with a key that never reaches the browser. The service is self-hosted; usage analytics are self-hosted too and never include what you write. We do not sell your personal data to third parties.
             </p>
 
             <h2 className="text-xl font-bold text-journal-900 mt-8 mb-4">4. Your Rights</h2>
@@ -57,7 +58,7 @@ export default function PrivacyPolicyView() {
         </div>
         
         <div className="mt-12 pt-8 border-t border-journal-100 text-sm text-journal-500">
-            Last Updated: January 2026
+            Last Updated: December 2026
         </div>
       </div>
     </div>
