@@ -6,6 +6,7 @@ import entriesRouter from "./routes/entries";
 import transcribeRouter from "./routes/transcribe";
 import { lensRequests, lensErrors } from "./openlens";
 import { LOCAL_DEV_ORIGINS } from "./origins";
+import { assertEncryptionConfigured } from "./crypto/entryCrypto";
 
 const app = express();
 
@@ -68,6 +69,8 @@ app.use(lensErrors());
 export default app;
 
 if (process.env.NODE_ENV !== "test") {
+    // Refuse to start without a valid ENTRY_ENCRYPTION_KEY rather than fail at the first save.
+    assertEncryptionConfigured();
     const PORT = process.env.PORT || 3000;
     const server = app.listen(PORT, () => {
         console.log(`Server running on port ${PORT}`);

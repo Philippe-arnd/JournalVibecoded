@@ -3,6 +3,10 @@ import request from 'supertest';
 import app from '../server';
 import { auth } from '../auth';
 import { withRLS } from '../db';
+import { isServerEncryptedText, openText, sealAudio, openAudio, packAudio } from '../crypto/entryCrypto';
+
+// The client's plain packed audio format: [0][mime length][mime][bytes].
+const plainAudio = (bytes: number[]) => Buffer.concat([Buffer.from([0]), packAudio('audio/webm', Buffer.from(bytes))]);
 
 // Mock auth
 vi.mock('../auth', () => ({
@@ -103,27 +107,6 @@ describe('Entries Routes', () => {
         expect(withRLS).not.toHaveBeenCalled();
     });
 
-    it('GET /api/entries/today should return today\'s entry', async () => {
-        (auth.api.getSession as any).mockResolvedValue(mockSession);
-
-        const mockEntry = { id: '1', userId: 'user-1', entryDate: new Date().toISOString().split('T')[0] };
-
-        (withRLS as any).mockImplementation(async (userId, cb) => {
-            const mockTx = {
-                query: {
-                    entries: {
-                        findFirst: vi.fn().mockResolvedValue(mockEntry)
-                    }
-                }
-            };
-            return await cb(mockTx);
-        });
-
-        const response = await request(app).get('/api/entries/today');
-        expect(response.status).toBe(200);
-        expect(response.body).toEqual(mockEntry);
-    });
-
     it('POST /api/entries should create an entry and answer in the list shape', async () => {
         (auth.api.getSession as any).mockResolvedValue(mockSession);
         const saved = { id: '1', userId: 'user-1', entryDate: '2026-01-01', professionalRecap: 'New work',
@@ -138,13 +121,16 @@ describe('Entries Routes', () => {
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({ id: '1', userId: 'user-1', entryDate: '2026-01-01', professionalRecap: 'New work', audioSections: [] });
+        // Stored sealed with the server key, never in clear.
         const inserted = calls.find(([m]) => m === 'values')![1];
-        expect(inserted.professionalRecap).toBe('New work');
+        expect(isServerEncryptedText(inserted.professionalRecap)).toBe(true);
+        expect(openText(inserted.professionalRecap)).toBe('New work');
     });
 
-    it('POST /api/entries still accepts legacy audio fields from older clients', async () => {
+    it('POST /api/entries moves legacy audio fields from older clients to entry_audio', async () => {
         (auth.api.getSession as any).mockResolvedValue(mockSession);
-        const { tx, calls } = fakeTx([[{ id: '1' }], undefined, [], []]);
+        // existence check, update, audio upsert, legacy column clear, list, list audio
+        const { tx, calls } = fakeTx([[{ id: '1' }], undefined, undefined, undefined, [], []]);
         (withRLS as any).mockImplementation(async (_userId: string, cb: any) => cb(tx));
 
         const audio = 'data:audio/webm;base64,ZmFrZS1hdWRpby1kYXRh';
@@ -153,7 +139,13 @@ describe('Entries Routes', () => {
             .send({ entry_date: '2026-01-01', professional_recap_audio: audio });
 
         expect(response.status).toBe(200);
-        expect(calls.find(([m]) => m === 'set')![1].professionalRecapAudio).toBe(audio);
+        const stored = calls.find(([m]) => m === 'values')![1];
+        expect(stored.section).toBe('professional_recap_audio');
+        expect(stored.data[0]).toBe(0x81);
+        expect([...openAudio(stored.data)]).toEqual([...plainAudio([...Buffer.from('fake-audio-data')])]);
+        const sets = calls.filter(([m]) => m === 'set').map(([, v]) => v);
+        expect(sets.some((v) => v.professionalRecapAudio === null)).toBe(true);
+        expect(sets.every((v) => v.professionalRecapAudio !== audio)).toBe(true);
     });
 
     it('POST /api/entries should reject an oversized audio field', async () => {
@@ -185,7 +177,7 @@ describe('Entries Routes', () => {
             const { tx, calls } = fakeTx([undefined, undefined]);
             (withRLS as any).mockImplementation(async (_userId: string, cb: any) => cb(tx));
 
-            const bytes = Buffer.from([1, 2, 3, 4]);
+            const bytes = plainAudio([1, 2, 3, 4]);
             const response = await request(app)
                 .put('/api/entries/audio/2026-01-01/gratitude_audio')
                 .set('Content-Type', 'application/octet-stream')
@@ -193,7 +185,8 @@ describe('Entries Routes', () => {
 
             expect(response.status).toBe(200);
             const values = calls.find(([m]) => m === 'values')![1];
-            expect(Buffer.compare(values.data, bytes)).toBe(0);
+            expect(values.data[0]).toBe(0x81); // sealed by the server
+            expect(Buffer.compare(openAudio(values.data), bytes)).toBe(0);
             expect(values.section).toBe('gratitude_audio');
             expect(calls.find(([m]) => m === 'onConflictDoUpdate')![1].set.data).toBe(values.data);
             const legacyClear = calls.find(([m]) => m === 'set')![1];
@@ -211,7 +204,7 @@ describe('Entries Routes', () => {
 
         it('GET returns the stored bytes', async () => {
             (auth.api.getSession as any).mockResolvedValue(mockSession);
-            const { tx } = fakeTx([[{ data: Buffer.from([9, 8, 7]) }]]);
+            const { tx } = fakeTx([[{ data: sealAudio(plainAudio([9, 8, 7])) }]]);
             (withRLS as any).mockImplementation(async (_userId: string, cb: any) => cb(tx));
 
             const response = await request(app).get('/api/entries/audio/2026-01-01/gratitude_audio')
@@ -222,17 +215,23 @@ describe('Entries Routes', () => {
                 });
             expect(response.status).toBe(200);
             expect(response.headers['content-type']).toMatch(/octet-stream/);
-            expect([...response.body]).toEqual([9, 8, 7]);
+            expect([...response.body]).toEqual([...plainAudio([9, 8, 7])]);
         });
 
-        it('GET falls back to the legacy column, then 404', async () => {
+        it('GET converts a legacy column value on the fly, then 404', async () => {
             (auth.api.getSession as any).mockResolvedValue(mockSession);
-            const { tx } = fakeTx([[], [{ value: 'U2FsdGVkX1legacy' }], [], []]);
+            const dataUrl = 'data:audio/webm;base64,' + Buffer.from([5, 6]).toString('base64');
+            const { tx } = fakeTx([[], [{ value: dataUrl }], [], []]);
             (withRLS as any).mockImplementation(async (_userId: string, cb: any) => cb(tx));
 
-            const legacy = await request(app).get('/api/entries/audio/2026-01-01/gratitude_audio');
+            const legacy = await request(app).get('/api/entries/audio/2026-01-01/gratitude_audio')
+                .buffer(true).parse((res, done) => {
+                    const chunks: Buffer[] = [];
+                    res.on('data', (c: Buffer) => chunks.push(c));
+                    res.on('end', () => done(null, Buffer.concat(chunks)));
+                });
             expect(legacy.status).toBe(200);
-            expect(legacy.body).toEqual({ legacy: 'U2FsdGVkX1legacy' });
+            expect([...legacy.body]).toEqual([...plainAudio([5, 6])]);
 
             const none = await request(app).get('/api/entries/audio/2026-01-01/gratitude_audio');
             expect(none.status).toBe(404);

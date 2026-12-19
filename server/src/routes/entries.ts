@@ -4,6 +4,7 @@ import { entries, entryAudio } from "../db/schema";
 import { eq, and, desc, gte, getTableColumns, sql } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth";
 import { lensCapture } from "../openlens";
+import { sealText, openText, sealAudio, openAudio, legacyAudioToPacked } from "../crypto/entryCrypto";
 
 const router = Router();
 
@@ -87,8 +88,42 @@ async function listEntries(tx: any, userId: string, filter: { since?: Date | nul
         if (legacyPersonal) sections.add("personal_recap_audio");
         if (legacyLearning) sections.add("learning_reflections_audio");
         if (legacyGratitude) sections.add("gratitude_audio");
-        return { ...entry, audioSections: [...sections] };
+        return { ...openEntryText(entry), audioSections: [...sections] };
     });
+}
+
+// Journal text columns, encrypted at rest by the server (crypto/entryCrypto.ts).
+const TEXT_COLUMNS = ["professionalRecap", "personalRecap", "learningReflections", "gratitude", "aiFeedback", "aiCitedEntries"] as const;
+const TEXT_BODY_FIELDS: Record<(typeof TEXT_COLUMNS)[number], string> = {
+    professionalRecap: "professional_recap",
+    personalRecap: "personal_recap",
+    learningReflections: "learning_reflections",
+    gratitude: "gratitude",
+    aiFeedback: "ai_feedback",
+    aiCitedEntries: "ai_cited_entries",
+};
+
+function openEntryText<T extends Record<string, any>>(entry: T): T {
+    const out: Record<string, any> = { ...entry };
+    for (const column of TEXT_COLUMNS) {
+        if (column in out) out[column] = openText(out[column]);
+    }
+    return out as T;
+}
+
+// Upserts one section's recording (any accepted format), sealed with the server key, and
+// clears the legacy column. Shared by PUT /audio and by older clients still POSTing audio.
+async function saveSectionAudio(tx: any, userId: string, date: string, section: AudioSection, payload: Buffer, now: Date) {
+    const data = sealAudio(payload);
+    await tx.insert(entryAudio)
+        .values({ userId, entryDate: date, section, data, updatedAt: now })
+        .onConflictDoUpdate({
+            target: [entryAudio.userId, entryAudio.entryDate, entryAudio.section],
+            set: { data, updatedAt: now },
+        });
+    await tx.update(entries)
+        .set({ [LEGACY_AUDIO_KEYS[section]]: null, updatedAt: now })
+        .where(and(eq(entries.userId, userId), eq(entries.entryDate, date)));
 }
 
 // Get all entries.
@@ -124,8 +159,9 @@ router.get("/", async (req: any, res) => {
     }
 });
 
-// One section's recording. New ones are opaque client-encrypted bytes (application/octet-stream);
-// a recording not migrated yet comes back as JSON `{ legacy }` (the old encrypted data URL).
+// One section's recording, decrypted by the server and sent in the client's plain packed format
+// (utils/audioFormat.js): [0][mime length][mime][audio bytes]. Legacy column values not migrated
+// yet (scripts/migrate-encryption.ts) are converted on the fly.
 router.get("/audio/:date/:section", async (req: any, res) => {
     const { date, section } = req.params;
     if (!DATE_RE.test(date) || !isAudioSection(section)) {
@@ -137,16 +173,15 @@ router.get("/audio/:date/:section", async (req: any, res) => {
             const [v2] = await tx.select({ data: entryAudio.data }).from(entryAudio).where(and(
                 eq(entryAudio.userId, userId), eq(entryAudio.entryDate, date), eq(entryAudio.section, section),
             ));
-            if (v2) return { data: v2.data as Buffer };
+            if (v2) return openAudio(v2.data as Buffer);
             const [legacy] = await tx.select({ value: LEGACY_AUDIO_COLUMNS[section] }).from(entries).where(and(
                 eq(entries.userId, userId), eq(entries.entryDate, date),
             ));
-            return legacy?.value ? { legacy: legacy.value as string } : null;
+            return legacy?.value ? Buffer.concat([Buffer.from([0]), legacyAudioToPacked(legacy.value as string)]) : null;
         });
         res.set("Cache-Control", "private, no-store");
         if (!found) return res.status(404).json({ error: "No recording" });
-        if ("legacy" in found) return res.json({ legacy: found.legacy });
-        res.type("application/octet-stream").send(found.data);
+        res.type("application/octet-stream").send(found);
     } catch (error) {
         console.error(error);
         lensCapture(error, req);
@@ -154,7 +189,8 @@ router.get("/audio/:date/:section", async (req: any, res) => {
     }
 });
 
-// Saves (or replaces) one section's recording: raw client-encrypted bytes. Clears the legacy
+// Saves (or replaces) one section's recording: the client's packed bytes (plain, or encrypted by
+// a bundle from before server-side encryption), sealed with the server key. Clears the legacy
 // column for that section and bumps the entry's updatedAt so incremental syncs see the change.
 router.put(
     "/audio/:date/:section",
@@ -170,17 +206,7 @@ router.put(
         try {
             const userId = req.session.user.id;
             const now = new Date();
-            await withRLS(userId, async (tx) => {
-                await tx.insert(entryAudio)
-                    .values({ userId, entryDate: date, section, data: req.body, updatedAt: now })
-                    .onConflictDoUpdate({
-                        target: [entryAudio.userId, entryAudio.entryDate, entryAudio.section],
-                        set: { data: req.body, updatedAt: now },
-                    });
-                await tx.update(entries)
-                    .set({ [LEGACY_AUDIO_KEYS[section]]: null, updatedAt: now })
-                    .where(and(eq(entries.userId, userId), eq(entries.entryDate, date)));
-            });
+            await withRLS(userId, (tx) => saveSectionAudio(tx, userId, date, section, req.body, now));
             res.json({ success: true });
         } catch (error) {
             console.error(error);
@@ -189,27 +215,6 @@ router.put(
         }
     },
 );
-
-// Get today's entry
-router.get("/today", async (req: any, res) => {
-    try {
-        const userId = req.session.user.id;
-        const today = new Date().toISOString().split('T')[0];
-        const entry = await withRLS(userId, (tx) => 
-            tx.query.entries.findFirst({
-                where: and(
-                    eq(entries.userId, userId),
-                    eq(entries.entryDate, today)
-                )
-            })
-        );
-        res.json(entry || null);
-    } catch (error) {
-        console.error(error);
-        lensCapture(error, req);
-        res.status(500).json({ error: "Failed to fetch today's entry" });
-    }
-});
 
 // Upsert entry
 router.post("/", async (req: any, res) => {
@@ -224,22 +229,22 @@ router.post("/", async (req: any, res) => {
             return res.status(400).json({ error: `${oversizedField} exceeds the maximum allowed size` });
         }
 
-        const entryData = {
-            userId: userId,
-            entryDate: entryDate,
-            professionalRecap: body.professional_recap,
-            professionalRecapAudio: body.professional_recap_audio,
-            personalRecap: body.personal_recap,
-            personalRecapAudio: body.personal_recap_audio,
-            learningReflections: body.learning_reflections,
-            learningReflectionsAudio: body.learning_reflections_audio,
-            gratitude: body.gratitude,
-            gratitudeAudio: body.gratitude_audio,
-            aiFeedback: body.ai_feedback,
-            aiCitedEntries: body.ai_cited_entries,
-            completed: body.completed || false,
-            updatedAt: new Date(),
-        };
+        if (!DATE_RE.test(entryDate)) {
+            return res.status(400).json({ error: "Invalid entry_date" });
+        }
+
+        const now = new Date();
+        // Text arrives in clear over TLS (or CryptoJS-encrypted from an older cached bundle) and
+        // is stored sealed with the server key. Undefined fields are left untouched.
+        const entryData: Record<string, any> = { userId, entryDate, completed: body.completed || false, updatedAt: now };
+        for (const column of TEXT_COLUMNS) {
+            const value = body[TEXT_BODY_FIELDS[column]];
+            if (value !== undefined) entryData[column] = sealText(value);
+        }
+        // Bundles from before binary audio storage still send recordings as data URLs: they
+        // go to entry_audio like any other recording.
+        const legacyAudio = (Object.keys(LEGACY_AUDIO_COLUMNS) as AudioSection[])
+            .filter((section) => typeof body[section] === "string" && body[section]);
 
         const result = await withRLS(userId, async (tx) => {
             // Check if exists (id only: the row may still hold legacy audio)
@@ -254,6 +259,10 @@ router.post("/", async (req: any, res) => {
                     .where(eq(entries.id, existing.id));
             } else {
                 await tx.insert(entries).values(entryData);
+            }
+            for (const section of legacyAudio) {
+                const packed = Buffer.concat([Buffer.from([0]), legacyAudioToPacked(body[section])]);
+                await saveSectionAudio(tx, userId, entryDate, section, packed, now);
             }
             // Answer with the list shape (no audio, `audioSections`), so the client can put
             // the saved entry straight into its timeline.

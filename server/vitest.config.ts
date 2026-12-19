@@ -3,6 +3,11 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
+    // Test-only keys (crypto/entryCrypto.ts); never used outside the test run.
+    env: {
+      ENTRY_ENCRYPTION_KEY: Buffer.from('test-key-test-key-test-key-32byt').toString('base64'),
+      LEGACY_ENCRYPTION_KEY: 'legacy-test-passphrase',
+    },
     exclude: ['**/node_modules/**', '**/dist/**'],
     coverage: {
       provider: 'v8',

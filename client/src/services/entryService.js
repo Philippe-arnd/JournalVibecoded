@@ -1,22 +1,8 @@
-import { encrypt, decrypt, CIPHERTEXT_PREFIX, hasEncryptionKey } from '../utils/encryption';
 import { readTimeline, writeTimeline } from '../utils/entryCache';
 import { getLocalDateStr } from '../utils/date';
 
 const VITE_API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 const API_URL = `${VITE_API_URL}/api`;
-
-const SENSITIVE_FIELDS = [
-  'professional_recap',
-  'professional_recap_audio',
-  'personal_recap',
-  'personal_recap_audio',
-  'learning_reflections',
-  'learning_reflections_audio',
-  'gratitude',
-  'gratitude_audio',
-  'ai_feedback',
-  'ai_cited_entries'
-];
 
 async function apiRequest(endpoint, options = {}) {
     const res = await fetch(`${API_URL}${endpoint}`, {
@@ -60,75 +46,18 @@ function toClientEntry(serverEntry) {
 }
 
 
-// A stored value that does not look like CryptoJS output was saved in clear (e.g. by a build
-// without the key, or before encryption existed). It is shown as is, then re-encrypted.
-const isPlaintext = (value) => typeof value === 'string' && value !== '' && !value.startsWith(CIPHERTEXT_PREFIX);
-
-// Decrypts the sensitive fields of a client entry (pure: returns a new object).
-function decryptEntry(entry) {
-  const decryptedEntry = { ...entry };
-  SENSITIVE_FIELDS.forEach(field => {
-    if (decryptedEntry[field]) {
-      const stored = decryptedEntry[field];
-      const decryptedValue = isPlaintext(stored) ? stored : decrypt(stored, { entryId: entry.id, field });
-      // Handle JSON fields
-      if (field === 'ai_cited_entries' && typeof decryptedValue === 'string') {
-        try {
-          decryptedEntry[field] = JSON.parse(decryptedValue);
-        } catch {
-          decryptedEntry[field] = decryptedValue;
-        }
-      } else {
-        decryptedEntry[field] = decryptedValue;
-      }
-    }
-  });
-  return decryptedEntry;
-}
-
-// snake_case client field -> camelCase server field
-const toServerField = (field) => field.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
-
-// Entries whose plaintext fields are being re-encrypted (avoids duplicate saves when
-// syncEntries runs again before the first heal is done).
-const healing = new Set();
-
-// Re-saves, encrypted, the fields stored in clear. Everything else is sent back exactly as
-// stored (ciphertext untouched, same date, same `completed`), so only the storage format
-// of those fields changes. Fire-and-forget: a failure only means it is retried next load.
-function healPlaintextFields(serverEntries) {
-  if (!hasEncryptionKey) return;
-  for (const serverEntry of serverEntries || []) {
-    if (!serverEntry?.id || !serverEntry.entryDate || healing.has(serverEntry.id)) continue;
-    const plaintextFields = SENSITIVE_FIELDS.filter((f) => isPlaintext(serverEntry[toServerField(f)]));
-    if (plaintextFields.length === 0) continue;
-
-    const body = { entry_date: serverEntry.entryDate, completed: serverEntry.completed ?? false };
-    SENSITIVE_FIELDS.forEach((f) => {
-      const value = serverEntry[toServerField(f)];
-      body[f] = plaintextFields.includes(f) ? encrypt(value) : value;
-    });
-
-    healing.add(serverEntry.id);
-    apiRequest('/entries', { method: 'POST', body: JSON.stringify(body) })
-      .then(() => console.warn('Re-encrypted plaintext fields', { entryId: serverEntry.id, fields: plaintextFields.join(',') }))
-      .catch((error) => console.error('Re-encryption failed', { entryId: serverEntry.id }, error))
-      .finally(() => healing.delete(serverEntry.id));
+// Entries come from the API in clear (the server decrypts what it stores encrypted, see
+// server/src/crypto/entryCrypto.ts). Only ai_cited_entries needs parsing (JSON string).
+function parseEntry(entry) {
+  if (typeof entry.ai_cited_entries !== 'string') return entry;
+  try {
+    return { ...entry, ai_cited_entries: JSON.parse(entry.ai_cited_entries) };
+  } catch {
+    return entry;
   }
 }
 
-// Decrypted entries by id, reused while the stored entry is unchanged (same updatedAt): the
-// cached timeline and each sync otherwise re-decrypt every entry.
-const decrypted = new Map();
-function decryptList(serverEntries) {
-  return serverEntries.map((serverEntry) => {
-    const hit = decrypted.get(serverEntry.id);
-    if (hit && hit.updatedAt === serverEntry.updatedAt) return hit.entry;
-    const entry = decryptEntry(toClientEntry(serverEntry));
-    decrypted.set(serverEntry.id, { updatedAt: serverEntry.updatedAt, entry });
-    return entry;
-  });
-}
+const toClientList = (serverEntries) => serverEntries.map((e) => parseEntry(toClientEntry(e)));
 
 const SYNC_MARGIN_MS = 5 * 60 * 1000;
 
@@ -138,7 +67,7 @@ export const entryService = {
   // the promise resolves with the up-to-date list. See utils/entryCache.js.
   async syncEntries(userId, { onCached } = {}) {
     const cached = await readTimeline(userId);
-    if (cached && onCached) onCached(decryptList(cached.entries));
+    if (cached && onCached) onCached(toClientList(cached.entries));
 
     // A margin before the last sync covers writes committed while that sync was running.
     const since = cached?.syncedAt
@@ -153,41 +82,32 @@ export const entryService = {
       .filter(e => alive.has(e.id))
       .sort((a, b) => String(b.entryDate).localeCompare(String(a.entryDate)));
 
-    healPlaintextFields(data.entries);
     writeTimeline(userId, merged, data.serverTime);
-    return decryptList(merged);
+    return toClientList(merged);
   },
 
   // CREATE / UPDATE: Save entry data
   async saveEntry(entryData, { keepalive = false } = {}) {
     const entryDate = entryData.entry_date || getLocalDateStr();
 
-    // Encrypt sensitive fields
-    const encryptedData = { ...entryData };
-    SENSITIVE_FIELDS.forEach(field => {
-      if (encryptedData[field]) {
-        let valueToEncrypt = encryptedData[field];
-        // Handle JSON fields
-        if (field === 'ai_cited_entries' && typeof valueToEncrypt !== 'string') {
-          valueToEncrypt = JSON.stringify(valueToEncrypt);
-        }
-        encryptedData[field] = encrypt(valueToEncrypt);
-      }
-    });
+    const payload = { ...entryData };
+    if (payload.ai_cited_entries && typeof payload.ai_cited_entries !== 'string') {
+      payload.ai_cited_entries = JSON.stringify(payload.ai_cited_entries);
+    }
 
+    // Sent in clear over TLS; the server encrypts at rest.
     const data = await apiRequest('/entries', {
         method: 'POST',
         keepalive,
         body: JSON.stringify({
             entry_date: entryDate,
-            ...encryptedData
+            ...payload
         })
     });
 
     const entry = toClientEntry(data);
 
-    // Decrypt before returning
-    return decryptEntry(entry);
+    return parseEntry(entry);
   },
 
   // DELETE: Delete an entry by ID

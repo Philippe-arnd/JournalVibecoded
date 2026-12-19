@@ -64,6 +64,11 @@ services:
       - DATABASE_URL=${DATABASE_URL}
       - DATABASE_ADMIN_URL=${DATABASE_ADMIN_URL}
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}
+      # Encryption at rest (server/src/crypto/entryCrypto.ts). ENTRY_ENCRYPTION_KEY: 32 random bytes,
+      # base64; losing it loses every entry, keep a copy outside the server. LEGACY: the old
+      # browser key, only to read data written before server-side encryption.
+      - ENTRY_ENCRYPTION_KEY=${ENTRY_ENCRYPTION_KEY}
+      - LEGACY_ENCRYPTION_KEY=${VITE_ENCRYPTION_KEY:-}
       - BETTER_AUTH_URL=${BETTER_AUTH_URL}
       - CLIENT_URL=${CLIENT_URL}
       - RESEND_API_KEY=${RESEND_API_KEY}
@@ -122,7 +127,6 @@ services:
       context: ./client
       args:
         - VITE_API_URL=${VITE_API_URL}
-        - VITE_ENCRYPTION_KEY=${VITE_ENCRYPTION_KEY}
         - VITE_OPENLENS_HOST=${VITE_OPENLENS_HOST:-}
         - VITE_OPENLENS_KEY=${VITE_OPENLENS_KEY:-}
         - SOURCE_COMMIT=${SOURCE_COMMIT:-}

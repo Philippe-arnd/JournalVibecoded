@@ -143,10 +143,11 @@ docker-compose logs -f           # View logs from all services
 - `deleteEntry(id)` - Delete entry by ID
 
 **Timeline cache** (`utils/entryCache.js`, `entryService.syncEntries()`)
-- IndexedDB copy of the timeline as the server sends it (sensitive fields still encrypted, no
-  audio), per user, cleared on sign-out. On the first load the cached list is shown at once,
-  then `GET /api/entries?sync=1&since=<last sync - 5 min>` brings only changed entries plus
-  every id (deleted ones are dropped). Decrypted entries are memoised by id + updatedAt.
+- IndexedDB copy of the timeline (no audio), per user, encrypted with AES-GCM under a
+  device key (a non-extractable WebCrypto `CryptoKey` kept in IndexedDB). The copy and the
+  key are cleared on sign-out. On the first load the cached list is shown at once, then
+  `GET /api/entries?sync=1&since=<last sync - 5 min>` brings only changed entries plus
+  every id (deleted ones are dropped).
 - This replaces pagination: the calendar, the streak and the insights all need the whole
   history, and without audio an entry is a few KB.
 
@@ -179,26 +180,24 @@ Flow: `VoiceInputButton` records → `POST /api/transcribe` → the Express rout
 the audio to the `whisper` container over the internal Docker network → text is inserted
 into the editor with a typewriter effect. The take itself is uploaded on its own, right away.
 
-**Audio storage** (`entry_audio` table, `services/audioService.js`, `utils/audioCrypto.js`):
+**Audio storage** (`entry_audio` table, `services/audioService.js`, `utils/audioFormat.js`):
 - One row per (user, day, section), binary (`bytea`), keyed by date so a take can be saved
   before the entry row exists. Deleting an entry deletes that day's recordings.
-- The client encrypts the raw recording with WebCrypto AES-256-GCM (key = SHA-256 of
-  `VITE_ENCRYPTION_KEY`, MIME type inside the ciphertext): ~50 bytes of overhead, versus ~1.8x
-  for the old CryptoJS base64 data URLs. The server only sees opaque bytes.
+- The client sends `[0][mimeLen][mime][bytes]` (`packAudio`); the server seals it with
+  AES-256-GCM (see *Encryption at rest*) and serves it back in the same plain format.
 - `PUT/GET /api/entries/audio/:date/:section`. The list (`GET /api/entries`) never ships audio:
   each entry carries `audioSections`, and a recording is downloaded only when play is pressed
   (iOS: the `<audio>` element is unlocked with a silent clip inside the tap, see
   `unlockAudioElement`).
-- Legacy recordings (encrypted data URLs in `entries.*_audio`) are served as JSON `{ legacy }`,
-  played as is, and migrated to `entry_audio` by the client on first playback; the PUT clears
-  the legacy column. `POST /api/entries` still accepts the legacy fields from older bundles.
+- Legacy recordings (data URLs in `entries.*_audio`) are moved into `entry_audio` by the
+  boot migration; `POST /api/entries` still accepts those fields from older bundles and moves
+  them the same way.
 
 - The whisper container has **no auth of its own** and is never exposed publicly. The
   authenticated `/api/transcribe` route is the only way in, and it rate-limits per user
   because transcription is CPU-bound.
-- Audio reaches the server unencrypted, which does not weaken the existing model:
-  `VITE_ENCRYPTION_KEY` is a build-time constant on the same infrastructure, so the
-  server could already decrypt stored audio. Nothing leaves Phil's infra.
+- Audio reaches the server in clear over HTTPS (whisper needs it anyway) and is encrypted
+  at rest by the server. Nothing leaves Phil's infra.
 - The language comes from the client (`?language=`), validated server-side against a
   fixed allowlist (`fr`, `en`, `it`, `es`, `de`, plus `auto`). `auto` omits the parameter
   so whisper detects — offered but never the default, since detection reads only the
@@ -238,6 +237,24 @@ into the editor with a typewriter effect. The take itself is uploaded on its own
 - First boot downloads the model (~500MB) into the `whisper_models` volume, hence the
   600s `start_period`. The API deliberately does **not** `depends_on` whisper: it boots
   immediately and `/api/transcribe` returns 502 until the model is ready.
+
+### Encryption at rest
+
+`server/src/crypto/entryCrypto.ts`. The browser sends and receives plaintext over HTTPS; the
+server encrypts before writing and decrypts after reading, with `ENTRY_ENCRYPTION_KEY`
+(32 bytes, base64, runtime env only — never a `VITE_` variable, which would ship in the bundle).
+The server refuses to start without it. **Losing this key loses every entry**: keep a copy
+outside the server.
+
+- Text columns: `jenc1:` + base64(iv | ciphertext | GCM tag). Audio: `0x81` | iv | ct | tag.
+- Before 2026-12 the browser encrypted with CryptoJS under `VITE_ENCRYPTION_KEY`, a build-time
+  constant that was in the public bundle. That key now lives only on the server as
+  `LEGACY_ENCRYPTION_KEY` (compose maps it from `VITE_ENCRYPTION_KEY`), to read old values.
+- `src/scripts/migrate-encryption.ts` runs at every boot (Dockerfile CMD, after RLS): it
+  re-encrypts legacy text, moves legacy audio columns into `entry_audio` and re-seals old audio.
+  Idempotent, checks a round trip before each write, leaves `updatedAt` alone and logs
+  `[migrate-encryption] done {...}`. Values it cannot read are left untouched and counted
+  in `failures`. Reads also accept every legacy format, so nothing depends on it having run.
 
 ## Development Guidelines
 
@@ -441,7 +458,7 @@ VITE_API_URL=http://localhost:3000/api
 - **Backend**: TypeScript compiled to CommonJS
 - **Database**: Drizzle ORM with PostgreSQL driver
 - **Auth**: Better Auth (self-hosted, not Supabase in current version)
-- **Encryption**: CryptoJS (AES-256) for journal entries at rest
+- **Encryption**: server-side AES-256-GCM at rest (see *Encryption at rest*)
 - **Email**: Resend for verification and password resets
 
 ## Deployment

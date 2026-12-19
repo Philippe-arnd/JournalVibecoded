@@ -4,9 +4,7 @@ WORKDIR /app
 
 # Add build arguments
 ARG VITE_API_URL
-ARG VITE_ENCRYPTION_KEY
 ENV VITE_API_URL=$VITE_API_URL
-ENV VITE_ENCRYPTION_KEY=$VITE_ENCRYPTION_KEY
 # OpenLens (public capture key, baked into the browser bundle at build time)
 ARG VITE_OPENLENS_HOST
 ARG VITE_OPENLENS_KEY
