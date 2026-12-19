@@ -39,6 +39,8 @@ jobs:
       app-password: app_password
       # push first, then migrate: exercises the path production takes (existing tables,
       # baseline recorded as applied). Docker Validation boots on an empty database.
-      db-migration-command: 'cd server && npx drizzle-kit push --force && npx tsx src/scripts/migrate.ts'
+      # Fails when schema.ts changed without a committed migration (generate writes a new file),
+      # then takes the path production takes: a pushed schema, the baseline recorded, migrate.
+      db-migration-command: 'cd server && npx drizzle-kit generate && git diff --exit-code --stat -- drizzle && test -z "$(git ls-files --others --exclude-standard drizzle)" && npx drizzle-kit push --force && npx tsx src/scripts/migrate.ts'
       db-rls-setup-command: npm run --prefix server db:rls
       rls-test-command: npm run --prefix server test:rls

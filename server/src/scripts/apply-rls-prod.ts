@@ -40,7 +40,7 @@ async function applyRLS() {
         `);
         console.log("[RLS] Policies applied successfully.");
 
-        // Tables are created by `drizzle-kit push` at boot, as the admin role. Grant the app role
+        // Tables are created by the migrations at boot (src/scripts/migrate.ts), as the admin role. Grant the app role
         // access to every table, and to tables created later, so a new table never needs its own
         // GRANT here (RLS policies above still restrict the rows).
         const appUser = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL).username : "";
@@ -52,9 +52,11 @@ async function applyRLS() {
             console.log("[RLS] Table privileges granted to the app role.");
         }
     } catch (error) {
+        // Fail the boot: a server running without its RLS policies or grants would either
+        // fail every query or, worse, run without row isolation on a new table. During a
+        // rolling update a failed boot keeps the previous container serving.
         console.error("[RLS] Error applying policies:", error);
-        // We don't use process.exit(1) to avoid blocking server startup
-        // if it's just a minor permission issue, but we log the error.
+        process.exit(1);
     }
 }
 

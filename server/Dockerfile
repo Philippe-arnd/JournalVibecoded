@@ -5,7 +5,8 @@ COPY package*.json ./
 RUN npm ci --legacy-peer-deps
 COPY . .
 RUN npm run build
-RUN npm run db:generate
+# No db:generate here: boot applies every file in drizzle/, so a migration must be written and
+# reviewed in a PR (PR Validation fails when schema.ts and drizzle/ differ).
 
 # Production stage
 FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e

@@ -1,6 +1,6 @@
 # Postgres, API and web client for local runs and CI, on top of docker-compose.yml:
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.app.yml (in .env)
-# In production the database is a standalone Coolify PostgreSQL resource (journal-postgres) and
+# In production the database is a standalone Coolify PostgreSQL resource (journal-postgres-19) and
 # the API and the client are two Coolify Dockerfile apps (journal-api: base directory /server,
 # journal-web: /client) with health checks, so Coolify rolls them out without downtime.
 # Keep the environment below in sync with those apps' variables.
@@ -18,8 +18,10 @@ services:
       APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-app_password}
     volumes:
       # Postgres 18+ images keep their data under /var/lib/postgresql/<major>/docker and refuse a
-      # volume on /var/lib/postgresql/data. A volume from 17 must be recreated (dev/CI only).
-      - postgres_data:/var/lib/postgresql
+      # volume on /var/lib/postgresql/data. New volume name: a Postgres 17 volume mounted here
+      # would silently come up as an empty cluster. The old postgres_data volume (dev data from
+      # 17) is left alone: dump it with a postgres:17 container if you need it.
+      - postgres19_data:/var/lib/postgresql
       - ./scripts/db-init-app-user.sh:/docker-entrypoint-initdb.d/01-init-app-user.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
@@ -35,7 +37,7 @@ services:
         # Same name as the Coolify app's network alias, so client/nginx.conf works everywhere
         aliases:
           - journal-api
-    # Time to drain in-flight requests on SIGTERM (src/server.ts exits by 25s)
+    # Time to drain in-flight requests on SIGTERM (src/server.ts exits by 28s)
     stop_grace_period: 30s
     environment:
       - DATABASE_URL=${DATABASE_URL}
@@ -70,6 +72,8 @@ services:
       start_period: 60s
 
   client:
+    # nginx serves 8s more on the stop signal (client/drain-entrypoint.sh): beyond compose's 10s default
+    stop_grace_period: 20s
     build:
       context: ./client
       args:
@@ -92,4 +96,4 @@ services:
       retries: 3
 
 volumes:
-  postgres_data:
+  postgres19_data:

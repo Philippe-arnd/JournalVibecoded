@@ -124,7 +124,7 @@ Three jobs run in parallel (all skip draft PRs):
 
 **🧪 Vitest Tests** (timeout: 10m)
 - Spins up a PostgreSQL 18 service container
-- Creates `app_user`, runs migrations (`db:push`), applies RLS (`db:rls`)
+- Creates `app_user`, checks that `schema.ts` has its committed migration (`drizzle-kit generate` must write nothing), runs `drizzle-kit push` then the versioned migrations (`src/scripts/migrate.ts`), applies RLS (`db:rls`)
 - Runs Vitest with coverage (`json-summary` + `text` reporters)
 - Posts/updates a PR comment with results and coverage %
 
