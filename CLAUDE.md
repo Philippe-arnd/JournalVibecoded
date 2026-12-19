@@ -485,8 +485,8 @@ tests in CI). The API sets its own headers (`server/src/server.ts`). `sw.js` cac
 - Environment variables on VPS managed through Coolify dashboard
 
 **Coolify layout** (project Journal: one database, three apps):
-- **journal-postgres** (standalone PostgreSQL 17 resource, uuid `0oyqp1izm8ivsisokfkcblds`, not
-  public). Database `journal`; `postgres` is the admin (`DATABASE_ADMIN_URL`), `app_user` the
+- **journal-postgres-19** (standalone PostgreSQL 19 resource since 2026-12-19, uuid
+  `legueq40tq5bvjxwrd5eyllw`, not public; the 17 one, `journal-postgres`, is stopped as a fallback). Database `journal`; `postgres` is the admin (`DATABASE_ADMIN_URL`), `app_user` the
   restricted runtime role (`DATABASE_URL`, NOSUPERUSER/NOBYPASSRLS). Host = the resource uuid on
   the `coolify` network. App deploys never restart it. Moved out of the compose app 2026-12-19.
 - **Compose app** (`docker-compose.yml`): whisper only. "Connect to predefined network" is on, so
@@ -581,7 +581,7 @@ The client reports usage to OpenLens (`client/src/openlens.js`, https://openlens
 
 ## Database backups (automatic)
 
-Coolify backs up **journal-postgres** itself (Backups tab of the resource): database `journal`,
+Coolify backs up **journal-postgres-19** itself (Backups tab of the resource): database `journal`,
 every night at 03:23 UTC, `pg_dump` custom format, last 14 kept on the server and a copy in the
 Scaleway bucket (S3 storage `Backup_Scaleway`, 30 days). Check the executions there; a healthy
 dump is a few MB (4.8 MB on 2026-12-19, 86 entries with audio).
@@ -610,10 +610,19 @@ docker exec -it <pg-container> bash -c "pg_dump -U postgres journal > /tmp/backu
 1. Dump to host: `docker exec <pg-container> pg_dump -U postgres journal > ~/journal_backup.sql`
 2. Verify file exists and is non-empty on the **host**: `ls -lh ~/journal_backup.sql`
 3. Stop stack and remove volume: `docker-compose down -v`
-4. Deploy new PG version: `docker-compose up -d --build db` (locally; in production, create a
-   new Coolify PostgreSQL resource and point `DATABASE_URL`/`DATABASE_ADMIN_URL` at it)
+4. Deploy new PG version: `docker-compose up -d --build db` (locally; in production, see below)
 5. Restore: `docker exec -i <new-pg-container> psql -U postgres journal < ~/journal_backup.sql`
 6. Bring up remaining services: `docker-compose up -d`
+
+**In production (done for 17 → 19 on 2026-12-19):** create a new Coolify PostgreSQL resource
+with the new image and the same `postgres` password; create `app_user` with the `DATABASE_URL`
+password; take a fresh backup of the old resource and "Import backup" it (server path); compare
+row counts; point `DATABASE_URL` / `DATABASE_ADMIN_URL` at the new host and redeploy journal-api
+(rolling); recreate the backup schedule; stop the old resource, delete it a few days later.
+On Postgres 19, `drizzle-kit push` (0.31) at boot asks to add `entry_audio`'s unique constraint,
+which exists, and aborts without a TTY (boot continues). Schema changes pushed at boot do not
+apply until this is solved (versioned migrations, as in Kanban, or a drizzle-kit that reads
+Postgres 18+ catalogs).
 
 **Why container `/tmp` is dangerous**: It lives in the container's writable layer and is destroyed when the container is removed. It survives `docker stop` but not `docker rm` or a stack redeploy.
 
