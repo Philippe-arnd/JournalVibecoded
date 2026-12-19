@@ -29,7 +29,8 @@ RUN mkdir -p /sourcemaps \
 
 # Production stage
 FROM nginx:alpine
-RUN apk add --no-cache curl
+# Upgrade base packages: Coolify's scan found busybox and zlib fixes the base image lacked.
+RUN apk upgrade --no-cache && apk add --no-cache curl
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY --from=builder /sourcemaps /openlens-sourcemaps
 COPY openlens-sourcemaps.sh /docker-entrypoint.d/40-openlens-sourcemaps.sh
