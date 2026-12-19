@@ -24,12 +24,13 @@ function validateDockerCompose() {
     }
     console.log('✅ No fixed ports in the compose files');
 
-    // Rule: docker-compose.yml is the Coolify infra app. The API and the client are separate
-    // Coolify apps (rolling updates): defining them here too would run them twice in production.
+    // Rule: docker-compose.yml is the Coolify infra app (Whisper). The API and the client are
+    // separate Coolify apps (rolling updates) and the database a standalone Coolify resource:
+    // defining them here too would run them twice in production (a second, empty database).
     const infra = fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf8');
-    const appServices = ['server', 'client'].filter((name) => new RegExp(`^  ${name}:\\s*$`, 'm').test(infra));
+    const appServices = ['server', 'client', 'db'].filter((name) => new RegExp(`^  ${name}:\\s*$`, 'm').test(infra));
     if (appServices.length > 0) {
-        console.error(`❌ Error: docker-compose.yml defines ${appServices.join(', ')}: they belong in docker-compose.app.yml.`);
+        console.error(`❌ Error: docker-compose.yml defines ${appServices.join(', ')}: they belong in docker-compose.app.yml (production runs them as separate Coolify resources).`);
         process.exit(1);
     }
     console.log('✅ docker-compose.yml holds infrastructure only');
