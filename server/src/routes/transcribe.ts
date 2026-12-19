@@ -19,6 +19,7 @@ const SUPPORTED_LANGUAGES = new Set(["fr", "en", "it", "es", "de"]);
 // explicit choice, never as the default: detection reads only the first 30s window and
 // gets confused by code-switching, which is common when dictating technical notes.
 const AUTO_LANGUAGE = "auto";
+const MAX_PROMPT_CHARS = 500;
 
 // The client caps recordings at 60s (~240KB of 32kbps opus). 5MB leaves room for
 // browsers that fall back to a bulkier codec without letting a bypassed client
@@ -63,7 +64,9 @@ export function stripHallucinatedTrailers(text: string): string {
 // caller in a loop can starve the rest. Sliding window, in-memory: this is a
 // throttle against accidental hammering, not a security boundary.
 const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX_CALLS = 10;
+// A recording is now transcribed in segments while it is being made (client
+// utils/speechSegmenter.js, >=10s each, so up to ~6 calls for a 60s note).
+const RATE_LIMIT_MAX_CALLS = 30;
 const RATE_LIMIT_MAX_TRACKED_USERS = 1000;
 const recentCalls = new Map<string, number[]>();
 
@@ -99,6 +102,9 @@ router.post(
             return res.status(400).json({ error: "Unsupported language" });
         }
         const language = requested || WHISPER_LANGUAGE;
+        // End of the text already transcribed when this is the next segment of the same
+        // recording: whisper's initial_prompt, so context carries across the cut.
+        const prompt = typeof req.query.prompt === "string" ? req.query.prompt.slice(-MAX_PROMPT_CHARS) : "";
 
         try {
             const contentType = req.get("content-type") || "audio/webm";
@@ -106,7 +112,8 @@ router.post(
             form.append("audio_file", new Blob([req.body], { type: contentType }), "recording.webm");
 
             const url = `${WHISPER_URL}/asr?task=transcribe&output=json&vad_filter=true`
-                + (language === AUTO_LANGUAGE ? "" : `&language=${encodeURIComponent(language)}`);
+                + (language === AUTO_LANGUAGE ? "" : `&language=${encodeURIComponent(language)}`)
+                + (prompt ? `&initial_prompt=${encodeURIComponent(prompt)}` : "");
 
             const whisperRes = await fetch(url, {
                 method: "POST",

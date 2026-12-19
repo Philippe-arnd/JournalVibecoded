@@ -213,6 +213,16 @@ into the editor with a typewriter effect. The take itself is uploaded on its own
   stops. Two layers: `vad_filter=true` on the `/asr` call drops silence before decoding,
   and `stripHallucinatedTrailers()` in the route removes known phrases from the *end* of
   the text only. Add new phrases to `HALLUCINATED_TRAILERS` as they show up.
+- **Progressive transcription** (`utils/speechSegmenter.js`): while recording, a second
+  `MediaRecorder` on the same stream is restarted at natural pauses (silence >=350ms once a
+  segment is >=10s, forced at 25s), so each segment is a standalone file. Segments are
+  transcribed one after the other as they come, each with the last 200 chars of text so far
+  as whisper's `initial_prompt` (`?prompt=`, capped at 500 server-side) to keep context across
+  cuts; text appears in the editor while the user is still talking, and after "stop" only the
+  last segment is left. No AudioContext → the whole take is transcribed at the end, as before.
+  The rate limit is 30 calls/min/user to fit ~6 segments per note.
+- Beam size stays at whisper's default (5): smaller is faster but less accurate (Phil's call,
+  2026-12). `ASR_CPU_THREADS` matches the container's 3-CPU limit.
 - The model (`WHISPER_MODEL`, default `small`) is a speed/quality trade-off on a CPU-only
   host. On 4 vCPU, `small` runs ~3x realtime: a 20s note transcribes in ~7s, a full 60s
   note in ~20s. `base` is ~2x faster with noticeably more errors in French; `medium` is

@@ -124,9 +124,12 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot }, 
     },
     // Same insertion point as insertText, but reveals the text progressively
     // (typewriter effect) instead of all at once — used for voice transcripts.
+    // Resolves once the whole text is shown, so successive transcript parts can be chained.
     insertTypedText(text) {
       const el = editorRef.current;
-      if (!el || !text) return;
+      if (!el || !text) return Promise.resolve();
+      let done;
+      const finished = new Promise((resolve) => { done = resolve; });
       el.focus();
       const { selection, range } = getInsertionRange(el);
       range.deleteContents();
@@ -138,7 +141,7 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot }, 
       const CHARS_PER_TICK = 3;
       let index = 0;
       const revealNext = () => {
-        if (!editorRef.current || !editorRef.current.contains(textNode)) return;
+        if (!editorRef.current || !editorRef.current.contains(textNode)) return done();
         index = Math.min(index + CHARS_PER_TICK, text.length);
         textNode.textContent = prefix + text.slice(0, index);
         handleInput();
@@ -150,9 +153,11 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot }, 
           finalRange.collapse(true);
           selection?.removeAllRanges();
           selection?.addRange(finalRange);
+          done();
         }
       };
       revealNext();
+      return finished;
     }
   }));
 
