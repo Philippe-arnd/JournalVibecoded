@@ -40,6 +40,31 @@ const SECTIONS = [
   }
 ];
 
+// On mobile the on-screen keyboard does not shrink the layout viewport (iOS) or `vh` units, so an
+// 85vh card overflows the visible area and the browser scrolls the page to reveal the caret,
+// pushing the card's "next" button off screen. Track the visual viewport instead: the overlay
+// then always fits exactly above the keyboard and nothing needs to scroll.
+function useVisualViewportBox() {
+  const [box, setBox] = useState(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return undefined;
+    const update = () => {
+      setBox({ height: vv.height, top: vv.offsetTop });
+      // iOS still scrolls the window when focusing; undo it, the overlay already fits.
+      if (window.scrollY !== 0) window.scrollTo(0, 0);
+    };
+    update();
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    return () => {
+      vv.removeEventListener('resize', update);
+      vv.removeEventListener('scroll', update);
+    };
+  }, []);
+  return box;
+}
+
 const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot }, ref) => {
   const editorRef = useRef(null);
 
@@ -203,6 +228,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
   });
 
   const editorRef = useRef(null);
+  const viewportBox = useVisualViewportBox();
 
   // Calculate direction for animation (1 for next, -1 for prev)
   const [direction, setDirection] = useState(0);
@@ -233,11 +259,13 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
     const run = async () => {
       setIsSaving(true);
       try {
-        await entryService.saveEntry(payload);
+        const saved = await entryService.saveEntry(payload);
         lensTrack('entry_saved');
+        return saved;
       } catch (error) {
         console.error("Failed to save:", error);
         fieldsToSave.forEach(field => dirtyFieldsRef.current.add(field)); // retry next save
+        return null;
       } finally {
         setIsSaving(false);
       }
@@ -265,8 +293,8 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
   };
 
   const handleComplete = async () => {
-    await saveProgress(true);
-    onFinish();
+    const saved = await saveProgress(true);
+    onFinish(saved);
   };
 
   // Variants for card stack animation
@@ -299,9 +327,12 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-journal-50/80 backdrop-blur-sm text-journal-900 font-sans flex flex-col overflow-hidden">
+    <div
+      className="fixed inset-x-0 top-0 h-[100dvh] bg-journal-50/80 backdrop-blur-sm text-journal-900 font-sans flex flex-col overflow-hidden"
+      style={viewportBox ? { height: viewportBox.height, transform: `translateY(${viewportBox.top}px)` } : undefined}
+    >
       {/* Header */}
-      <div className="px-6 pt-6 pb-2 flex justify-between items-center z-50">
+      <div className="px-6 pt-4 pb-1 flex justify-between items-center z-50 shrink-0">
         <button onClick={onClose} className="p-2 -ml-2 text-journal-500 hover:text-journal-900 transition-colors bg-white/50 rounded-full hover:bg-white">
           <X size={24} />
         </button>
@@ -316,7 +347,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
       </div>
 
       {/* Card Stack Container */}
-      <div className="flex-1 relative flex items-center justify-center p-4">
+      <div className="flex-1 min-h-0 relative flex items-center justify-center p-4">
         {/* Stack visuals - Next cards peeking */}
         {[2, 1].map((offset) => {
           const index = (currentSectionIndex + offset) % SECTIONS.length;
@@ -330,7 +361,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
           return (
             <div
               key={section.id}
-              className="absolute w-[90%] md:w-full max-w-md bg-white rounded-3xl shadow-sm border border-journal-200 h-[85vh] transition-all duration-500 ease-in-out flex flex-col overflow-hidden"
+              className="absolute w-[90%] md:w-full max-w-md bg-white rounded-3xl shadow-sm border border-journal-200 h-[calc(100%-2rem)] max-h-[85vh] transition-all duration-500 ease-in-out flex flex-col overflow-hidden"
               style={{
                 zIndex: -offset,
                 transform: `translateY(${translateY}px) scale(${scale}) rotate(${rotate}deg)`,
@@ -369,7 +400,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
                 handlePrev();
               }
             }}
-            className="absolute w-[90%] md:w-full max-w-md bg-white rounded-3xl shadow-xl border border-journal-200 flex flex-col h-[85vh] z-10"
+            className="absolute w-[90%] md:w-full max-w-md bg-white rounded-3xl shadow-xl border border-journal-200 flex flex-col h-[calc(100%-2rem)] max-h-[85vh] z-10"
           >
             {/* Navigation Buttons Floating */}
             <div className="absolute top-6 right-6 z-20">

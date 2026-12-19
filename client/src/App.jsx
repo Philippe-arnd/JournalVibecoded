@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext';
 import { entryService } from './services/entryService';
@@ -69,7 +69,7 @@ function calculateStreak(entries) {
 function App() {
   const { user, loading: authLoading, passwordRecoveryMode } = useAuth();
   const [entries, setEntries] = useState([]);
-  const [streak, setStreak] = useState(0);
+  const streak = useMemo(() => calculateStreak(entries), [entries]);
   const [dataLoading, setDataLoading] = useState(false);
   // Read through a ref so loadData does not depend on `entries`: depending on entries.length
   // (or on the `user` object, which is a new reference on every session refetch) recreated
@@ -94,9 +94,6 @@ function App() {
         const entryData = await entryService.getEntries();
         hasEntriesRef.current = (entryData || []).length > 0;
         setEntries(entryData || []);
-
-        // 2. Calculate Streak locally
-        setStreak(calculateStreak(entryData));
       } catch (error) {
         console.error('Error loading data:', error);
       } finally {
@@ -115,6 +112,15 @@ function App() {
     return next;
   }, [userId]);
 
+  // Puts an entry the server just returned into the list right away, so the timeline shows it
+  // without waiting for the full GET /api/entries + decryption of every entry (2-3s on mobile).
+  const upsertEntry = useCallback((entry) => {
+    if (!entry?.entry_date) return;
+    hasEntriesRef.current = true;
+    setEntries(prev => [entry, ...prev.filter(e => e.entry_date !== entry.entry_date)]
+      .sort((a, b) => b.entry_date.localeCompare(a.entry_date)));
+  }, []);
+
   useEffect(() => {
     if (userId) {
       loadData();
@@ -122,7 +128,6 @@ function App() {
       hasEntriesRef.current = false;
       inflightRef.current = null;
       setEntries([]);
-      setStreak(0);
     }
   }, [userId, loadData]);
 
@@ -174,7 +179,7 @@ function App() {
         path="/create" 
         element={
           user ? (
-            <AuthenticatedCreate onDataUpdate={loadData} />
+            <AuthenticatedCreate onDataUpdate={loadData} onEntrySaved={upsertEntry} />
           ) : (
             <Navigate to="/login" replace />
           )
@@ -247,13 +252,14 @@ function AuthenticatedHome({ entries, streak, refreshData, loading }) {
 }
 
 // Component for authenticated create route
-function AuthenticatedCreate({ onDataUpdate }) {
+function AuthenticatedCreate({ onDataUpdate, onEntrySaved }) {
   const navigate = useNavigate();
   const location = useLocation();
   const selectedEntry = location.state?.entry;
 
-  const handleEntryFinish = () => {
-    onDataUpdate(true, { fresh: true }); // Refresh data (after the save) before navigating back
+  const handleEntryFinish = (savedEntry) => {
+    onEntrySaved(savedEntry); // shown on the timeline immediately
+    onDataUpdate(true, { fresh: true }); // then reconciled with the server in the background
     navigate('/home');
   };
 
