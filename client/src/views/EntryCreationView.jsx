@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, X, Check, Loader2, Bold, List, Indent, Outdent } from 'lucide-react';
 import { entryService } from '../services/entryService';
 import { uploadSectionAudio, loadSectionAudio } from '../services/audioService';
+import { getLocalDateStr } from '../utils/date';
 import VoiceInputButton from '../components/VoiceInputButton';
 
 const SECTIONS = [
@@ -199,13 +200,16 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot }, 
       <div
         ref={editorRef}
         contentEditable
-        className="flex-1 overflow-y-auto outline-none text-lg text-journal-900 prose prose-journal
+        className="relative flex-1 overflow-y-auto outline-none text-lg text-journal-900 prose prose-journal
           [&_ul]:list-disc [&_ul]:pl-5
           [&_ol]:list-decimal [&_ol]:pl-5
           [&_ul_ul]:list-[circle] [&_ul_ul_ul]:list-[square]
           [&_blockquote]:border-l-4 [&_blockquote]:border-journal-200 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:ml-0"
         onInput={handleInput}
-        placeholder={placeholder}
+        // contentEditable has no native placeholder: index.css draws data-placeholder while
+        // the editor holds no visible text.
+        data-placeholder={placeholder}
+        data-empty={!hasText(value)}
         style={{ minHeight: '4.5rem' }}
       />
     </div>
@@ -216,13 +220,6 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
   const [currentSectionIndex, setCurrentSectionIndex] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   
-  // Helper for local YYYY-MM-DD
-  const getLocalDateStr = (date) => {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
 
   const [entryData, setEntryData] = useState({
     entry_date: initialEntry?.entry_date || getLocalDateStr(new Date()),
@@ -286,7 +283,8 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
     setEntryData(prev => ({ ...prev, [field]: value }));
   };
 
-  const saveProgress = (completed = false) => {
+  // `keepalive`: the request survives the page being hidden or closed (pagehide).
+  const saveProgress = (completed = false, { keepalive = false } = {}) => {
     const fieldsToSave = Array.from(dirtyFieldsRef.current);
     if (fieldsToSave.length === 0 && !completed) {
       return saveQueueRef.current; // nothing changed, skip the round-trip
@@ -300,7 +298,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
       setIsSaving(true);
       await flushPendingAudio();
       try {
-        const saved = await entryService.saveEntry(payload);
+        const saved = await entryService.saveEntry(payload, { keepalive });
         lensTrack('entry_saved');
         return saved;
       } catch (error) {
@@ -315,6 +313,32 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
     saveQueueRef.current = saveQueueRef.current.then(run);
     return saveQueueRef.current;
   };
+
+  // Typing is saved on its own, not only when moving to the next card: on a phone the app can be
+  // backgrounded or killed mid-card (a call, switching apps) and the text would be lost.
+  const AUTOSAVE_DELAY_MS = 2000;
+  useEffect(() => {
+    if (dirtyFieldsRef.current.size === 0) return undefined;
+    const timer = setTimeout(() => saveProgress(false), AUTOSAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entryData]);
+
+  const saveProgressRef = useRef(saveProgress);
+  useEffect(() => { saveProgressRef.current = saveProgress; });
+  useEffect(() => {
+    const flush = () => {
+      if (document.visibilityState === 'hidden' && dirtyFieldsRef.current.size > 0) {
+        saveProgressRef.current(false, { keepalive: true });
+      }
+    };
+    document.addEventListener('visibilitychange', flush);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', flush);
+      window.removeEventListener('pagehide', flush);
+    };
+  }, []);
 
   const handleNext = () => {
     if (currentSectionIndex < SECTIONS.length - 1) {

@@ -22,8 +22,9 @@ export default {
         accent: '#E07A5F',    // Same as journal-accent
       },
       fontFamily: {
-        sans: ['Inter', 'sans-serif'], // More modern font
-        serif: ['Fraunces', 'serif'], // Elegant headings
+        // Body text uses the system UI font (Inter was declared but never loaded).
+        sans: ['ui-sans-serif', 'system-ui', 'sans-serif'],
+        serif: ['"Fraunces Variable"', 'Fraunces', 'serif'], // Elegant headings, bundled
       },
       keyframes: {
         'fade-in': {

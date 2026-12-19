@@ -1,3 +1,5 @@
+// Headings font, bundled (no request to Google Fonts: privacy, and one less origin to reach).
+import '@fontsource-variable/fraunces/opsz.css';
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'

@@ -33,3 +33,11 @@ input::-webkit-credentials-auto-fill-button {
   position: absolute;
   right: 0;
 }
+
+/* Placeholder for the contentEditable entry editor (see RichTextEditor). */
+[contenteditable][data-placeholder][data-empty="true"]::before {
+  content: attr(data-placeholder);
+  color: rgb(61 141 136 / 0.55); /* journal-500, faded */
+  pointer-events: none;
+  position: absolute;
+}

@@ -36,26 +36,10 @@ COPY --from=builder /app/dist /usr/share/nginx/html
 COPY --from=builder /sourcemaps /openlens-sourcemaps
 COPY openlens-sourcemaps.sh /docker-entrypoint.d/40-openlens-sourcemaps.sh
 RUN chmod 755 /docker-entrypoint.d/40-openlens-sourcemaps.sh
-# SPA routing, plus /api/health proxied to the API's own /health, so an uptime
-# probe of the app address checks the API too and not just nginx (it got
-# index.html before). Docker's DNS (127.0.0.11) resolves `server` per request: a
-# recreated API container gets a new IP, and nginx must not keep the old one.
-RUN echo "server { \
-    listen 80; \
-    resolver 127.0.0.11 valid=10s ipv6=off; \
-    location = /api/health { \
-        set \$api_upstream server; \
-        proxy_pass http://\$api_upstream:3000/health; \
-        proxy_connect_timeout 5s; \
-        proxy_read_timeout 5s; \
-    } \
-    location / { \
-        root /usr/share/nginx/html; \
-        index index.html; \
-        try_files \$uri \$uri/ /index.html; \
-    } \
-}" > /etc/nginx/conf.d/default.conf \
-    && nginx -t
+# Server config (SPA routing, /api/health proxy, caching, security headers): nginx.conf.
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
+RUN nginx -t
 
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]
