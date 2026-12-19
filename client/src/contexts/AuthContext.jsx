@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { authClient } from '../lib/auth';
 import { lensIdentify, lensReset } from '../openlens';
+import { clearTimelineCache } from '../utils/entryCache';
 
 const AuthContext = createContext({});
 
@@ -46,7 +47,11 @@ export const AuthProvider = ({ children }) => {
             password: data.password
         });
     },
-    signOut: () => authClient.signOut(),
+    // The local timeline cache goes with the session (utils/entryCache.js).
+    signOut: async () => {
+      await clearTimelineCache();
+      return authClient.signOut();
+    },
     resetPassword: async (email) => {
         // better-auth 1.7 renamed this endpoint from /forget-password to
         // /request-password-reset (forgetPassword() 404s against the current
