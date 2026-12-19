@@ -38,7 +38,11 @@ RUN chmod 755 /docker-entrypoint.d/40-openlens-sourcemaps.sh
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
 RUN nginx -t
+# Keeps serving for a few seconds after the stop signal (rolling updates): drain-entrypoint.sh.
+COPY drain-entrypoint.sh /drain-entrypoint.sh
+RUN chmod 755 /drain-entrypoint.sh
 
 EXPOSE 80
-CMD ["nginx", "-g", "daemon off;"]
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["/drain-entrypoint.sh"]
 

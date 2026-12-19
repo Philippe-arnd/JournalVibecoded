@@ -533,8 +533,15 @@ old bundles open (and cached by the service worker) for days. So:
 - **Schema changes are expand then contract.** Add a column (nullable or with a default) in one
   release, start using it, drop the old one in a later release. The old version keeps running
   against the new schema while the new one boots.
-- **The server drains on SIGTERM** (`src/server.ts`, 25s; CMD uses `exec` so node gets the
-  signal). Keep it: without it a deploy cuts transcriptions and uploads in flight.
+- **Both containers keep serving after the stop signal.** Coolify stops the old container once
+  the new one is healthy, but Traefik routes to it until Docker reports it dead (~2s refresh):
+  closing the listeners at SIGTERM drops those requests (measured on Kanban: a 502 and a hang
+  per deploy, coollabsio/coolify#8627). The API (`src/server.ts`, `src/lifecycle.ts`) serves
+  `SHUTDOWN_DRAIN_MS` (8s) more with `/health` at 503 and `Connection: close`, then stops
+  accepting and lets open requests end (transcriptions, up to 20s more; 28s total, under
+  Coolify's 30s kill; CMD uses `exec` so node gets the signal). The web container
+  (`client/drain-entrypoint.sh`) keeps nginx up `SHUTDOWN_DRAIN_SECONDS` (8s), then sends it
+  QUIT (graceful). Keep both.
 - **Stale tabs** reload on `vite:preloadError` (missing hashed chunk after a deploy), at most
   once a minute (`main.jsx`).
 
