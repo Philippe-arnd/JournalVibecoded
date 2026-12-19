@@ -15,10 +15,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ├── client/              # React 19 frontend (Vite + Tailwind)
 ├── server/              # Node.js backend (Express + Better Auth + Drizzle ORM)
 ├── scripts/             # Infrastructure validation (Deployment scripts)
-├── backup/              # Nightly pg_dump service (compose)
 ├── docs/                # Incident notes, progress log, archived B-MAD planning docs
-├── docker-compose.yml   # Infrastructure: postgres, backup, whisper (Coolify compose app)
-├── docker-compose.app.yml # API + client for local runs and CI (Coolify Dockerfile apps in prod)
+├── docker-compose.yml   # Infrastructure: whisper (Coolify compose app)
+├── docker-compose.app.yml # Postgres + API + client for local runs and CI (Coolify resources in prod)
 └── package.json         # Root workspace configuration
 ```
 
@@ -485,17 +484,18 @@ tests in CI). The API sets its own headers (`server/src/server.ts`). `sw.js` cac
 - Coolify handles containerization, build, and service restart
 - Environment variables on VPS managed through Coolify dashboard
 
-**Coolify layout** (three apps, project Journal):
-- **Compose app** (`docker-compose.yml`): db, backup, whisper. "Connect to predefined network"
-  is on, so its services also join the shared `coolify` network under their service names
-  (`db`, `whisper`); watch paths `docker-compose.yml` and `backup/**`, so app changes don't
-  restart the database. No domains.
+**Coolify layout** (project Journal: one database, three apps):
+- **journal-postgres** (standalone PostgreSQL 17 resource, uuid `0oyqp1izm8ivsisokfkcblds`, not
+  public). Database `journal`; `postgres` is the admin (`DATABASE_ADMIN_URL`), `app_user` the
+  restricted runtime role (`DATABASE_URL`, NOSUPERUSER/NOBYPASSRLS). Host = the resource uuid on
+  the `coolify` network. App deploys never restart it. Moved out of the compose app 2026-12-19.
+- **Compose app** (`docker-compose.yml`): whisper only. "Connect to predefined network" is on, so
+  it also joins the shared `coolify` network as `whisper`; watch path `docker-compose.yml`. No
+  domains. (Its old `db` volume is the pre-move copy, unused.)
 - **journal-api** (Dockerfile, base directory `/server`, port 3000, health check `/health`,
-  network alias `journal-api`, domain `https://api.journal.philapps.com`). `DATABASE_URL` and
-  `DATABASE_ADMIN_URL` use host `db`, `WHISPER_URL` defaults to `http://whisper:9000`.
-  Caveat: those names are shared by every app on the `coolify` network. No other app exposes a
-  `db` or `whisper` there today; a new one that does would make the names ambiguous, so give
-  it other service names or keep it off the shared network.
+  network alias `journal-api`, domain `https://api.journal.philapps.com`). `WHISPER_URL`
+  defaults to `http://whisper:9000`. Caveat: that name is shared by every app on the `coolify`
+  network; a new app exposing a `whisper` service there would make it ambiguous.
 - **journal-web** (Dockerfile, base directory `/client`, port 80, health check `/`, domain
   `https://journal.philapps.com`). `VITE_*` variables are build-time.
 - Health checks enabled on both apps = rolling updates: the new container must be healthy
@@ -574,24 +574,17 @@ The client reports usage to OpenLens (`client/src/openlens.js`, https://openlens
 
 ## Database backups (automatic)
 
-The `backup` service (`backup/Dockerfile`, `backup/backup.sh`) dumps the database at start and
-every night at `BACKUP_HOUR` (Europe/Paris): `pg_dump --format=custom`, verified with
-`pg_restore --list`, last 14 kept in the `db_backups` volume, and copied to the Scaleway bucket
-(`BACKUP_S3_*`, same bucket as Coolify's own backups, prefix `journal/`, 30 days). Its
-healthcheck turns unhealthy when no dump is younger than ~26h. Without `BACKUP_S3_SECRET` the
-log says `WARN ... NOT off the server`.
+Coolify backs up **journal-postgres** itself (Backups tab of the resource): database `journal`,
+every night at 03:23 UTC, `pg_dump` custom format, last 14 kept on the server and a copy in the
+Scaleway bucket (S3 storage `Backup_Scaleway`, 30 days). Check the executions there; a healthy
+dump is a few MB (4.8 MB on 2026-12-19, 86 entries with audio).
 
-It dumps the database named in `DATABASE_ADMIN_URL` (`BACKUP_DATABASE_URL`), not `POSTGRES_DB`:
-in prod the two differ, and the first version of this service dumped an empty database. A dump
-without the `entries` table data is rejected (`ERROR ... wrong database?`), and every good dump
-logs its entry count (`OK journal-....dump (120K, 11 entries)`): check that number.
+Dump as `postgres`: `app_user` is subject to RLS, so a dump made with it is empty.
 
-Restore (into the running db container):
-```bash
-docker cp journal-YYYYMMDD-HHMMSS.dump <db-container>:/tmp/r.dump
-docker exec <db-container> pg_restore -U postgres -d journal --clean --if-exists /tmp/r.dump
-```
-Entry text and audio are encrypted inside the dump; a restore also needs the encryption key(s).
+Restore: create the `app_user` role first (the dumps carry grants to it), then
+`pg_restore -U postgres -d journal --clean --if-exists <file>.dmp` into the resource (Coolify's
+"Import backup" does the same). Entry text and audio are encrypted inside the dump; a restore
+also needs the encryption key(s).
 
 ## Database Backup Safety
 
@@ -610,7 +603,8 @@ docker exec -it <pg-container> bash -c "pg_dump -U postgres journal > /tmp/backu
 1. Dump to host: `docker exec <pg-container> pg_dump -U postgres journal > ~/journal_backup.sql`
 2. Verify file exists and is non-empty on the **host**: `ls -lh ~/journal_backup.sql`
 3. Stop stack and remove volume: `docker-compose down -v`
-4. Deploy new PG version: `docker-compose up -d --build db`
+4. Deploy new PG version: `docker-compose up -d --build db` (locally; in production, create a
+   new Coolify PostgreSQL resource and point `DATABASE_URL`/`DATABASE_ADMIN_URL` at it)
 5. Restore: `docker exec -i <new-pg-container> psql -U postgres journal < ~/journal_backup.sql`
 6. Bring up remaining services: `docker-compose up -d`
 

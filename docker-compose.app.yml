@@ -1,9 +1,30 @@
-# API and web client for local runs and CI, on top of docker-compose.yml:
+# Postgres, API and web client for local runs and CI, on top of docker-compose.yml:
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.app.yml (in .env)
-# In production these are two Coolify Dockerfile apps (journal-api: base directory /server,
+# In production the database is a standalone Coolify PostgreSQL resource (journal-postgres) and
+# the API and the client are two Coolify Dockerfile apps (journal-api: base directory /server,
 # journal-web: /client) with health checks, so Coolify rolls them out without downtime.
 # Keep the environment below in sync with those apps' variables.
 services:
+  db:
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    restart: always
+    environment:
+      # Admin user — created by Docker at init; must match DATABASE_ADMIN_URL credentials
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-journal}
+      # App user — created by init script; must match DATABASE_URL credentials
+      APP_USER: ${POSTGRES_APP_USER:-app_user}
+      APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-app_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/db-init-app-user.sh:/docker-entrypoint-initdb.d/01-init-app-user.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   server:
     build: ./server
     restart: always
@@ -67,3 +88,6 @@ services:
       interval: 20s
       timeout: 5s
       retries: 3
+
+volumes:
+  postgres_data:
