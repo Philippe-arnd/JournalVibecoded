@@ -509,6 +509,22 @@ The client reports usage to OpenLens (`client/src/openlens.js`, https://openlens
 - Source maps: Vite builds them `hidden` (no `sourceMappingURL`); `client/Dockerfile` moves them to `/openlens-sourcemaps` (never served by nginx) with `RELEASE` and `HOST`, and `client/openlens-sourcemaps.sh` (nginx `/docker-entrypoint.d/`) uploads them at container start when `OPENLENS_SOURCEMAP_TOKEN` (OpenLens API token, write scope) is set in Coolify. Never serve the maps.
 - Server side (`server/src/openlens.ts`, SDK `@openlens-obs/node` from npm, an ES module loaded through `require(esm)`): route stats, runtime health, outgoing calls per host (Resend, Whisper) and server errors. `OPENLENS_HOST` / `OPENLENS_KEY` at runtime, defaulting to the `VITE_` values; off under tests. A route that catches its own error and answers 5xx must call `lensCapture(error, req)`. Release = first 7 chars of `SOURCE_COMMIT`, as in the browser. To update the SDK, bump `@openlens-obs/node` (Renovate does it).
 
+## Database backups (automatic)
+
+The `backup` service (`backup/Dockerfile`, `backup/backup.sh`) dumps the database at start and
+every night at `BACKUP_HOUR` (Europe/Paris): `pg_dump --format=custom`, verified with
+`pg_restore --list`, last 14 kept in the `db_backups` volume, and copied to the Scaleway bucket
+(`BACKUP_S3_*`, same bucket as Coolify's own backups, prefix `journal/`, 30 days). Its
+healthcheck turns unhealthy when no dump is younger than ~26h. Without `BACKUP_S3_SECRET` the
+log says `WARN ... NOT off the server`.
+
+Restore (into the running db container):
+```bash
+docker cp journal-YYYYMMDD-HHMMSS.dump <db-container>:/tmp/r.dump
+docker exec <db-container> pg_restore -U postgres -d journal --clean --if-exists /tmp/r.dump
+```
+Entry text and audio are encrypted inside the dump; a restore also needs the encryption key(s).
+
 ## Database Backup Safety
 
 **CRITICAL: Always dump to the HOST filesystem, never inside the container.**
