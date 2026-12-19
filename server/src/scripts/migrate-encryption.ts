@@ -10,33 +10,27 @@
 // every legacy format, so a partial run is never a broken state.
 import { adminDb } from "../db/index";
 import { entries, entryAudio } from "../db/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, isNotNull, or, sql } from "drizzle-orm";
 import {
     assertEncryptionConfigured, encryptText, toPlaintext, isServerEncryptedText,
-    sealAudio, legacyAudioToPacked, audioToPacked,
+    sealAudio, legacyAudioToPayload, audioToPacked, TEXT_PREFIX, AUDIO_SERVER_V1,
 } from "../crypto/entryCrypto";
+import { TEXT_COLUMNS, AUDIO_SECTIONS, AUDIO_SECTION_NAMES } from "../db/entryFields";
 
-const TEXT_COLUMNS = ["professionalRecap", "personalRecap", "learningReflections", "gratitude", "aiFeedback", "aiCitedEntries"] as const;
-const LEGACY_AUDIO = {
-    professionalRecapAudio: "professional_recap_audio",
-    personalRecapAudio: "personal_recap_audio",
-    learningReflectionsAudio: "learning_reflections_audio",
-    gratitudeAudio: "gratitude_audio",
-} as const;
+// Rows still holding a text value not in the server format, or any legacy audio column.
+const needsMigration = () => or(
+    ...TEXT_COLUMNS.map((column) =>
+        sql`(${entries[column]} IS NOT NULL AND ${entries[column]} <> '' AND ${entries[column]} NOT LIKE ${TEXT_PREFIX + "%"})`),
+    ...AUDIO_SECTION_NAMES.map((section) => isNotNull(entries[AUDIO_SECTIONS[section]])),
+);
+// First byte only: substring lets Postgres read one slice of an uncompressed (TOAST external)
+// value, where get_byte would fetch every whole recording on every boot.
+const SERVER_AUDIO_MARKER = Buffer.from([AUDIO_SERVER_V1]);
 
 export async function migrateEncryption(db: any = adminDb) {
     const stats = { textConverted: 0, audioMoved: 0, audioResealed: 0, failures: 0 };
 
-    const pending = await db.select().from(entries).where(sql`
-        (${entries.professionalRecap} IS NOT NULL AND ${entries.professionalRecap} <> '' AND ${entries.professionalRecap} NOT LIKE 'jenc1:%')
-        OR (${entries.personalRecap} IS NOT NULL AND ${entries.personalRecap} <> '' AND ${entries.personalRecap} NOT LIKE 'jenc1:%')
-        OR (${entries.learningReflections} IS NOT NULL AND ${entries.learningReflections} <> '' AND ${entries.learningReflections} NOT LIKE 'jenc1:%')
-        OR (${entries.gratitude} IS NOT NULL AND ${entries.gratitude} <> '' AND ${entries.gratitude} NOT LIKE 'jenc1:%')
-        OR (${entries.aiFeedback} IS NOT NULL AND ${entries.aiFeedback} <> '' AND ${entries.aiFeedback} NOT LIKE 'jenc1:%')
-        OR (${entries.aiCitedEntries} IS NOT NULL AND ${entries.aiCitedEntries} <> '' AND ${entries.aiCitedEntries} NOT LIKE 'jenc1:%')
-        OR ${entries.professionalRecapAudio} IS NOT NULL OR ${entries.personalRecapAudio} IS NOT NULL
-        OR ${entries.learningReflectionsAudio} IS NOT NULL OR ${entries.gratitudeAudio} IS NOT NULL
-    `);
+    const pending = await db.select().from(entries).where(needsMigration());
 
     for (const row of pending) {
         await db.transaction(async (tx: any) => {
@@ -55,13 +49,14 @@ export async function migrateEncryption(db: any = adminDb) {
                     console.error(`[migrate-encryption] entry ${row.id} ${column} kept as is:`, (error as Error).message);
                 }
             }
-            for (const [column, section] of Object.entries(LEGACY_AUDIO)) {
+            for (const section of AUDIO_SECTION_NAMES) {
+                const column = AUDIO_SECTIONS[section];
                 const value = row[column];
                 if (!value) continue;
                 try {
-                    const packed = legacyAudioToPacked(value);
-                    const sealed = sealAudio(Buffer.concat([Buffer.from([0]), packed]));
-                    if (!audioToPacked(sealed).equals(packed)) throw new Error("round-trip mismatch");
+                    const payload = legacyAudioToPayload(value);
+                    const sealed = sealAudio(payload);
+                    if (!audioToPacked(sealed).equals(audioToPacked(payload))) throw new Error("round-trip mismatch");
                     await tx.insert(entryAudio)
                         .values({ userId: row.userId, entryDate: row.entryDate, section, data: sealed })
                         .onConflictDoNothing({ target: [entryAudio.userId, entryAudio.entryDate, entryAudio.section] });
@@ -80,12 +75,12 @@ export async function migrateEncryption(db: any = adminDb) {
     }
 
     const clientAudio = await db.select({ id: entryAudio.id, data: entryAudio.data })
-        .from(entryAudio).where(sql`get_byte(${entryAudio.data}, 0) <> 129`);
+        .from(entryAudio).where(sql`substring(${entryAudio.data} from 1 for 1) <> ${SERVER_AUDIO_MARKER}`);
     for (const row of clientAudio) {
         try {
             const sealed = sealAudio(row.data as Buffer);
             if (!audioToPacked(sealed).equals(audioToPacked(row.data as Buffer))) throw new Error("round-trip mismatch");
-            await db.update(entryAudio).set({ data: sealed }).where(and(eq(entryAudio.id, row.id)));
+            await db.update(entryAudio).set({ data: sealed }).where(eq(entryAudio.id, row.id));
             stats.audioResealed += 1;
         } catch (error) {
             stats.failures += 1;

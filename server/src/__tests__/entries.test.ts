@@ -66,9 +66,9 @@ describe('Entries Routes', () => {
         (auth.api.getSession as any).mockResolvedValue(mockSession);
         const rows = [
             { id: '1', userId: 'user-1', entryDate: '2026-01-02', professionalRecap: 'Work',
-              legacyProfessional: true, legacyPersonal: false, legacyLearning: false, legacyGratitude: false },
+              'legacy:professional_recap_audio': true, 'legacy:personal_recap_audio': false, 'legacy:learning_reflections_audio': false, 'legacy:gratitude_audio': false },
             { id: '2', userId: 'user-1', entryDate: '2026-01-01', professionalRecap: 'More',
-              legacyProfessional: false, legacyPersonal: false, legacyLearning: false, legacyGratitude: false },
+              'legacy:professional_recap_audio': false, 'legacy:personal_recap_audio': false, 'legacy:learning_reflections_audio': false, 'legacy:gratitude_audio': false },
         ];
         const { tx, calls } = fakeTx([rows, [{ entryDate: '2026-01-01', section: 'gratitude_audio' }]]);
         (withRLS as any).mockImplementation(async (_userId: string, cb: any) => cb(tx));
@@ -89,7 +89,7 @@ describe('Entries Routes', () => {
     it('GET /api/entries?sync=1&since= returns changed entries plus every id', async () => {
         (auth.api.getSession as any).mockResolvedValue(mockSession);
         const rows = [{ id: '2', userId: 'user-1', entryDate: '2026-01-02',
-            legacyProfessional: false, legacyPersonal: false, legacyLearning: false, legacyGratitude: false }];
+            'legacy:professional_recap_audio': false, 'legacy:personal_recap_audio': false, 'legacy:learning_reflections_audio': false, 'legacy:gratitude_audio': false }];
         const { tx } = fakeTx([rows, [], [{ id: '1' }, { id: '2' }]]);
         (withRLS as any).mockImplementation(async (_userId: string, cb: any) => cb(tx));
 
@@ -110,9 +110,9 @@ describe('Entries Routes', () => {
     it('POST /api/entries should create an entry and answer in the list shape', async () => {
         (auth.api.getSession as any).mockResolvedValue(mockSession);
         const saved = { id: '1', userId: 'user-1', entryDate: '2026-01-01', professionalRecap: 'New work',
-            legacyProfessional: false, legacyPersonal: false, legacyLearning: false, legacyGratitude: false };
-        // existence check, insert, then the list query and its audio query
-        const { tx, calls } = fakeTx([[], undefined, [saved], []]);
+            'legacy:professional_recap_audio': false, 'legacy:personal_recap_audio': false, 'legacy:learning_reflections_audio': false, 'legacy:gratitude_audio': false };
+        // upsert, then the list query and its audio query
+        const { tx, calls } = fakeTx([undefined, [saved], []]);
         (withRLS as any).mockImplementation(async (_userId: string, cb: any) => cb(tx));
 
         const response = await request(app)
@@ -129,8 +129,8 @@ describe('Entries Routes', () => {
 
     it('POST /api/entries moves legacy audio fields from older clients to entry_audio', async () => {
         (auth.api.getSession as any).mockResolvedValue(mockSession);
-        // existence check, update, audio upsert, legacy column clear, list, list audio
-        const { tx, calls } = fakeTx([[{ id: '1' }], undefined, undefined, undefined, [], []]);
+        // entry upsert, audio upsert, legacy column clear, list, list audio
+        const { tx, calls } = fakeTx([undefined, undefined, undefined, [], []]);
         (withRLS as any).mockImplementation(async (_userId: string, cb: any) => cb(tx));
 
         const audio = 'data:audio/webm;base64,ZmFrZS1hdWRpby1kYXRh';
@@ -139,7 +139,7 @@ describe('Entries Routes', () => {
             .send({ entry_date: '2026-01-01', professional_recap_audio: audio });
 
         expect(response.status).toBe(200);
-        const stored = calls.find(([m]) => m === 'values')![1];
+        const stored = calls.filter(([m]) => m === 'values').map(([, v]) => v).find((v) => v.section)!;
         expect(stored.section).toBe('professional_recap_audio');
         expect(stored.data[0]).toBe(0x81);
         expect([...openAudio(stored.data)]).toEqual([...plainAudio([...Buffer.from('fake-audio-data')])]);

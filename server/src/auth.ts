@@ -3,7 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { db } from "./db";
 import { sendEmail } from "./utils/send-email";
 import * as schema from "./db/schema";
-import { LOCAL_DEV_ORIGINS } from "./origins";
+import { ALLOWED_ORIGINS } from "./origins";
 
 export const auth = betterAuth({
     database: drizzleAdapter(db, {
@@ -39,7 +39,7 @@ export const auth = betterAuth({
         },
         autoSignInAfterVerification: true,
     },
-    trustedOrigins: [process.env.CLIENT_URL, ...LOCAL_DEV_ORIGINS].filter(Boolean) as string[],
+    trustedOrigins: ALLOWED_ORIGINS,
     // better-auth only rate-limits by default when NODE_ENV=production, which the image never
     // set: sign-in was open to brute force. Its built-in stricter rules for sign-in/sign-up/
     // password reset apply on top of this global limit.

@@ -30,7 +30,6 @@ function PageLoader() {
   );
 }
 
-
 function App() {
   const { user, loading: authLoading, passwordRecoveryMode } = useAuth();
   const [entries, setEntries] = useState([]);

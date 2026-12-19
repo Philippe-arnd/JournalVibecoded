@@ -5,7 +5,7 @@ import { auth } from "./auth";
 import entriesRouter from "./routes/entries";
 import transcribeRouter from "./routes/transcribe";
 import { lensRequests, lensErrors } from "./openlens";
-import { LOCAL_DEV_ORIGINS } from "./origins";
+import { ALLOWED_ORIGINS } from "./origins";
 import { assertEncryptionConfigured } from "./crypto/entryCrypto";
 
 const app = express();
@@ -29,7 +29,7 @@ app.use((_req, res, next) => {
 // OpenLens route stats and runtime health: first, so every request counts
 app.use(lensRequests());
 
-const allowedOrigins = [process.env.CLIENT_URL, ...LOCAL_DEV_ORIGINS].filter(Boolean) as string[];
+const allowedOrigins = ALLOWED_ORIGINS;
 
 app.use(cors({
     origin: allowedOrigins,

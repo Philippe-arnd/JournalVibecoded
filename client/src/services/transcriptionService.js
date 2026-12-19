@@ -1,4 +1,4 @@
-const VITE_API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
+import { API_BASE_URL } from '../lib/apiUrl';
 
 // Maps the API's failure modes to something the user can act on. The audio is
 // always kept locally, so every message says so.
@@ -17,7 +17,7 @@ export async function transcribeAudio(blob, language, prompt) {
   if (language) params.set('language', language);
   if (prompt) params.set('prompt', prompt);
   const query = params.toString() ? `?${params}` : '';
-  const response = await fetch(`${VITE_API_URL}/api/transcribe${query}`, {
+  const response = await fetch(`${API_BASE_URL}/api/transcribe${query}`, {
     method: 'POST',
     // Raw audio body rather than multipart: no base64 inflation, no extra
     // dependency server-side. The server reads the codec from this header.

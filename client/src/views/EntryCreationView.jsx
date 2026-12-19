@@ -3,7 +3,7 @@ import { lensTrack } from '../openlens';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, X, Check, Loader2, Bold, List, Indent, Outdent } from 'lucide-react';
 import { entryService } from '../services/entryService';
-import { uploadSectionAudio, loadSectionAudio } from '../services/audioService';
+import { uploadSectionAudio, loadSectionAudio, rememberSectionAudio } from '../services/audioService';
 import { getLocalDateStr } from '../utils/date';
 import VoiceInputButton from '../components/VoiceInputButton';
 
@@ -241,28 +241,37 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
   // Voice notes live outside entryData: they are uploaded on their own (binary, as soon as
   // they are recorded) and saved recordings are only downloaded when play is pressed.
   const [audioSrcs, setAudioSrcs] = useState({}); // audioField -> playable src in memory
-  const [storedAudio, setStoredAudio] = useState(() => new Set(initialEntry?.audio_sections || []));
-  // Takes whose upload failed: retried on every save, and awaited before finishing.
+  const [storedAudio] = useState(() => new Set(initialEntry?.audio_sections || []));
+  // Takes not uploaded yet: retried on every save, and awaited before finishing.
   const pendingAudioRef = useRef(new Map()); // audioField -> Blob
+  // Uploads in flight, so a save during an upload waits for it instead of sending the take again.
+  const uploadsRef = useRef(new Map()); // audioField -> { blob, promise }
 
-  const uploadAudio = async (field, blob) => {
-    try {
-      await uploadSectionAudio(entryData.entry_date, field, blob);
-      if (pendingAudioRef.current.get(field) === blob) pendingAudioRef.current.delete(field);
-    } catch (error) {
-      console.error('Audio upload failed, will retry on next save', error);
-    }
+  const uploadAudio = (field, blob) => {
+    const inFlight = uploadsRef.current.get(field);
+    if (inFlight?.blob === blob) return inFlight.promise;
+    const promise = uploadSectionAudio(entryData.entry_date, field, blob)
+      .then(() => {
+        if (pendingAudioRef.current.get(field) === blob) pendingAudioRef.current.delete(field);
+      })
+      .catch((error) => console.error('Audio upload failed, will retry on next save', error))
+      .finally(() => {
+        if (uploadsRef.current.get(field)?.promise === promise) uploadsRef.current.delete(field);
+      });
+    uploadsRef.current.set(field, { blob, promise });
+    return promise;
   };
 
   const flushPendingAudio = () =>
     Promise.all([...pendingAudioRef.current].map(([field, blob]) => uploadAudio(field, blob)));
 
   const handleAudioRecorded = async (field, blob) => {
+    const src = URL.createObjectURL(blob);
     setAudioSrcs(prev => {
       if (prev[field]?.startsWith('blob:')) URL.revokeObjectURL(prev[field]);
-      return { ...prev, [field]: URL.createObjectURL(blob) };
+      return { ...prev, [field]: src };
     });
-    setStoredAudio(prev => new Set(prev).add(field));
+    rememberSectionAudio(entryData.entry_date, field, src);
     pendingAudioRef.current.set(field, blob);
     await uploadAudio(field, blob);
   };
@@ -305,9 +314,10 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
 
     const run = async () => {
       setIsSaving(true);
-      await flushPendingAudio();
+      // Text and recordings are independent on the server: send them side by side.
+      const audioDone = flushPendingAudio();
       try {
-        const saved = await entryService.saveEntry(payload, { keepalive });
+        const [saved] = await Promise.all([entryService.saveEntry(payload, { keepalive }), audioDone]);
         lensTrack('entry_saved');
         return saved;
       } catch (error) {
@@ -395,6 +405,8 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
     })
   };
 
+  const section = SECTIONS[currentSectionIndex];
+
   const swipeConfidenceThreshold = 10000;
   const swipePower = (offset, velocity) => {
     return Math.abs(offset) * velocity;
@@ -425,8 +437,8 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
         {/* Stack visuals - Next cards peeking */}
         {[2, 1].map((offset) => {
           const index = (currentSectionIndex + offset) % SECTIONS.length;
-          const section = SECTIONS[index];
-          
+          const peek = SECTIONS[index];
+
           // Alternating rotations to show corners
           const rotate = offset === 1 ? 2 : -1;
           const translateY = offset * 8;
@@ -434,7 +446,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
 
           return (
             <div
-              key={section.id}
+              key={peek.id}
               className="absolute w-[90%] md:w-full max-w-md bg-white rounded-3xl shadow-sm border border-journal-200 h-[calc(100%-2rem)] max-h-[85vh] transition-all duration-500 ease-in-out flex flex-col overflow-hidden"
               style={{
                 zIndex: -offset,
@@ -444,7 +456,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
             >
               <div className="p-8 flex-1 flex flex-col opacity-20 pointer-events-none select-none">
                 <h2 className="text-2xl font-serif font-bold text-journal-900 mb-2">
-                  {section.title}
+                  {peek.title}
                 </h2>
               </div>
             </div>
@@ -512,27 +524,27 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
               </div>
 
               <h2 className="text-3xl font-serif font-bold text-journal-900 mb-2">
-                {SECTIONS[currentSectionIndex].title}
+                {section.title}
               </h2>
               <p className="text-journal-500 text-base mb-6 leading-relaxed">
-                {SECTIONS[currentSectionIndex].prompt}
+                {section.prompt}
               </p>
               
               <RichTextEditor
                 ref={editorRef}
-                value={entryData[SECTIONS[currentSectionIndex].field]}
+                value={entryData[section.field]}
                 onChange={(newValue) => {
-                  const { field } = SECTIONS[currentSectionIndex];
+                  const { field } = section;
                   updateEntryField(field, newValue);
                 }}
                 placeholder="Type here..."
                 transcribing={voiceBusy}
                 voiceSlot={
                   <VoiceInputButton
-                    audioSrc={audioSrcs[SECTIONS[currentSectionIndex].audioField] || null}
-                    hasStoredAudio={storedAudio.has(SECTIONS[currentSectionIndex].audioField)}
-                    loadAudio={() => loadAudio(SECTIONS[currentSectionIndex].audioField)}
-                    onAudioRecorded={(blob) => handleAudioRecorded(SECTIONS[currentSectionIndex].audioField, blob)}
+                    audioSrc={audioSrcs[section.audioField] || null}
+                    hasStoredAudio={storedAudio.has(section.audioField)}
+                    loadAudio={() => loadAudio(section.audioField)}
+                    onAudioRecorded={(blob) => handleAudioRecorded(section.audioField, blob)}
                     onTranscript={(text) => editorRef.current?.insertTypedText(text)}
                     onBusyChange={setVoiceBusy}
                   />
@@ -540,9 +552,9 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
               />
               
               {/* Guidance for an empty card only: once writing starts it just takes room from the text. */}
-              {!hasText(entryData[SECTIONS[currentSectionIndex].field]) && (
+              {!hasText(entryData[section.field]) && (
                 <div className="mt-4 text-xs text-journal-500 italic shrink-0">
-                  {SECTIONS[currentSectionIndex].helper}
+                  {section.helper}
                 </div>
               )}
             </div>

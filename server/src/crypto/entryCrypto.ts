@@ -16,9 +16,9 @@
 // The legacy key comes from LEGACY_ENCRYPTION_KEY (the old VITE_ENCRYPTION_KEY value).
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypto";
 
-const TEXT_PREFIX = "jenc1:";
+export const TEXT_PREFIX = "jenc1:";
 const CRYPTOJS_PREFIX = "U2FsdGVkX1";
-const AUDIO_SERVER_V1 = 0x81;
+export const AUDIO_SERVER_V1 = 0x81;
 const AUDIO_CLIENT_V1 = 0x01;
 const AUDIO_CLIENT_PLAIN = 0x00;
 const IV_BYTES = 12;
@@ -74,13 +74,13 @@ function evpBytesToKey(passphrase: Buffer, salt: Buffer): { key: Buffer; iv: Buf
 
 export const isServerEncryptedText = (value: unknown): value is string =>
     typeof value === "string" && value.startsWith(TEXT_PREFIX);
-export const isCryptoJsText = (value: unknown): value is string =>
+const isCryptoJsText = (value: unknown): value is string =>
     typeof value === "string" && value.startsWith(CRYPTOJS_PREFIX);
 
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
 
 /** Decrypts CryptoJS passphrase output. Throws when it cannot (no/wrong legacy key, corrupt). */
-export function decryptCryptoJs(value: string): string {
+function decryptCryptoJs(value: string): string {
     const pass = legacyPassphrase();
     if (!pass) throw new Error("LEGACY_ENCRYPTION_KEY is not set: cannot read legacy ciphertext");
     const raw = Buffer.from(value, "base64");
@@ -155,7 +155,7 @@ export function audioToPacked(data: Buffer): Buffer {
     }
 }
 
-export const isServerEncryptedAudio = (data: Buffer): boolean => data[0] === AUDIO_SERVER_V1;
+const isServerEncryptedAudio = (data: Buffer): boolean => data[0] === AUDIO_SERVER_V1;
 
 export function sealAudio(data: Buffer): Buffer {
     if (isServerEncryptedAudio(data)) return data;
@@ -181,4 +181,9 @@ export function legacyAudioToPacked(value: string): Buffer {
     const bytes = Buffer.from(match[2], "base64");
     if (bytes.length === 0) throw new Error("Legacy audio is empty");
     return packAudio(match[1] || "audio/webm", bytes);
+}
+
+/** A legacy audio column value -> the client's plain v0 format, as a client would upload it. */
+export function legacyAudioToPayload(value: string): Buffer {
+    return Buffer.concat([Buffer.from([AUDIO_CLIENT_PLAIN]), legacyAudioToPacked(value)]);
 }
