@@ -65,6 +65,9 @@ function useVisualViewportBox() {
   return box;
 }
 
+// True when the editor's HTML holds visible text (not just <br>, &nbsp; or empty tags).
+const hasText = (html) => !!html && html.replace(/<[^>]*>/g, '').replace(/&nbsp;|\s/g, '') !== '';
+
 const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot }, ref) => {
   const editorRef = useRef(null);
 
@@ -197,7 +200,7 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot }, 
           [&_blockquote]:border-l-4 [&_blockquote]:border-journal-200 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:ml-0"
         onInput={handleInput}
         placeholder={placeholder}
-        style={{ minHeight: '150px' }}
+        style={{ minHeight: '4.5rem' }}
       />
     </div>
   );
@@ -464,9 +467,12 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
                 }
               />
               
-              <div className="mt-4 text-xs text-journal-500 italic">
-                {SECTIONS[currentSectionIndex].helper}
-              </div>
+              {/* Guidance for an empty card only: once writing starts it just takes room from the text. */}
+              {!hasText(entryData[SECTIONS[currentSectionIndex].field]) && (
+                <div className="mt-4 text-xs text-journal-500 italic shrink-0">
+                  {SECTIONS[currentSectionIndex].helper}
+                </div>
+              )}
             </div>
           </motion.div>
         </AnimatePresence>
