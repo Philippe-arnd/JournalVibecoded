@@ -213,8 +213,8 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
         // the editor holds no visible text.
         data-placeholder={placeholder}
         data-empty={!hasContent(value)}
-        // Voice input in progress: index.css draws pulsing dots after the text, so a transcript
-        // that arrives in parts doesn't look finished while the next part is still coming.
+        // Recording stopped, transcript still coming: index.css draws pulsing dots after the last
+        // word, so a transcript that arrives in parts doesn't look finished too early.
         data-transcribing={transcribing ? 'true' : undefined}
         aria-busy={transcribing || undefined}
         style={{ minHeight: '4.5rem' }}
@@ -226,7 +226,7 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
 export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
   const [currentSectionIndex, setCurrentSectionIndex] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
-  // Recording or transcribing: more transcript may still arrive (VoiceInputButton).
+  // Recording stopped, transcript still coming (VoiceInputButton).
   const [voiceBusy, setVoiceBusy] = useState(false);
   
 
