@@ -75,6 +75,8 @@ const hasContent = (html) => hasText(html) || /<(ul|ol|li|blockquote)[\s>]/i.tes
 
 const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, transcribing }, ref) => {
   const editorRef = useRef(null);
+  // Text node of the last voice transcript part, where the next part of the same recording goes.
+  const lastTypedNodeRef = useRef(null);
 
   // Initial value only
   useEffect(() => {
@@ -129,18 +131,32 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
     // Same insertion point as insertText, but reveals the text progressively
     // (typewriter effect) instead of all at once — used for voice transcripts.
     // Resolves once the whole text is shown, so successive transcript parts can be chained.
-    insertTypedText(text) {
+    // `continuation`: the next part of the same recording. It goes right after the previous
+    // part's text node, never through the live selection: between two parts the caret, the
+    // focus and the selection move (stop tap, keyboard, Android IME), and inserting "at the
+    // caret" then replaced or misplaced the parts already typed (only the last one was left).
+    insertTypedText(text, { continuation = false } = {}) {
       const el = editorRef.current;
       if (!el || !text) return Promise.resolve();
       let done;
       const finished = new Promise((resolve) => { done = resolve; });
-      el.focus();
-      const { selection, range } = getInsertionRange(el);
-      range.deleteContents();
-      const needsLeadingSpace = !!el.textContent && !/\s$/.test(el.textContent);
-      const prefix = needsLeadingSpace ? ' ' : '';
-      const textNode = document.createTextNode(prefix);
-      range.insertNode(textNode);
+      const previous = lastTypedNodeRef.current;
+      const textNode = document.createTextNode('');
+      let selection = window.getSelection();
+      let prefix;
+      if (continuation && previous && el.contains(previous)) {
+        prefix = /\s$/.test(previous.textContent) ? '' : ' ';
+        previous.after(textNode);
+      } else {
+        el.focus();
+        const insertion = getInsertionRange(el);
+        selection = insertion.selection;
+        insertion.range.deleteContents();
+        prefix = el.textContent && !/\s$/.test(el.textContent) ? ' ' : '';
+        insertion.range.insertNode(textNode);
+      }
+      textNode.textContent = prefix;
+      lastTypedNodeRef.current = textNode;
 
       const CHARS_PER_TICK = 3;
       let index = 0;
@@ -152,11 +168,15 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
         if (index < text.length) {
           requestAnimationFrame(revealNext);
         } else {
-          const finalRange = document.createRange();
-          finalRange.setStartAfter(textNode);
-          finalRange.collapse(true);
-          selection?.removeAllRanges();
-          selection?.addRange(finalRange);
+          // Caret after the text only while the editor has focus: a part landing after the
+          // user tapped elsewhere must not pull the focus (and the keyboard) back.
+          if (document.activeElement === editorRef.current) {
+            const finalRange = document.createRange();
+            finalRange.setStartAfter(textNode);
+            finalRange.collapse(true);
+            selection?.removeAllRanges();
+            selection?.addRange(finalRange);
+          }
           done();
         }
       };
@@ -545,7 +565,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
                     hasStoredAudio={storedAudio.has(section.audioField)}
                     loadAudio={() => loadAudio(section.audioField)}
                     onAudioRecorded={(blob) => handleAudioRecorded(section.audioField, blob)}
-                    onTranscript={(text) => editorRef.current?.insertTypedText(text)}
+                    onTranscript={(text, options) => editorRef.current?.insertTypedText(text, options)}
                     onBusyChange={setVoiceBusy}
                   />
                 }

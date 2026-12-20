@@ -33,6 +33,7 @@ function formatTime(seconds) {
 // `audioSrc`: a playable source already in memory (fresh take, or loaded earlier).
 // `hasStoredAudio` + `loadAudio()`: a saved recording, downloaded only when play is pressed.
 // `onAudioRecorded(blob)`: a new take; may reject if it could not be kept.
+// `onTranscript(text, { continuation })`: continuation = next part of the same recording.
 // `onBusyChange(bool)`: true once the recording is stopped and until its last transcript part is in
 // (parts transcribed while still recording show up as text, with no waiting indicator).
 export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, onAudioRecorded, onTranscript, onBusyChange }) {
@@ -63,8 +64,10 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
         const text = await transcribeAudio(blob, getTranscriptionLanguage(), transcriptSoFarRef.current);
         if (!text || !mountedRef.current) return;
         transcriptSoFarRef.current = `${transcriptSoFarRef.current} ${text}`.trim().slice(-PROMPT_CHARS);
+        // Every part after the first goes right after the previous one, not at the caret.
+        const continuation = segmentResultRef.current.texts > 0;
         segmentResultRef.current.texts += 1;
-        await onTranscript(text);
+        await onTranscript(text, { continuation });
       } catch (error) {
         segmentResultRef.current.error = error;
       }
