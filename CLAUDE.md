@@ -211,17 +211,21 @@ into the editor with a typewriter effect. The take itself is uploaded on its own
   iOS auto-zooms the page when a smaller form control takes focus.
 - Whisper hallucinates stock subtitle credits ("Sous-titres réalisés par la communauté
   d'Amara.org") on silence or noise, usually when the recording runs on after the speaker
-  stops. Two layers: `vad_filter=true` on the `/asr` call drops silence before decoding,
+  stops. Two layers: the VAD filter (`chunking_strategy=auto`) drops silence before decoding,
   and `stripHallucinatedTrailers()` in the route removes known phrases from the *end* of
   the text only. Add new phrases to `HALLUCINATED_TRAILERS` as they show up.
 - **Progressive transcription** (`utils/speechSegmenter.js`): while recording, a second
   `MediaRecorder` on the same stream is restarted at natural pauses (silence >=350ms once a
   segment is >=10s, forced at 25s), so each segment is a standalone file. Segments are
   transcribed one after the other as they come, each with the last 200 chars of text so far
-  as whisper's `initial_prompt` (`?prompt=`, capped at 500 server-side) to keep context across
+  as whisper's prompt (`?prompt=` to the API, capped at 500 server-side) to keep context across
   cuts; text appears in the editor while the user is still talking, and after "stop" only the
   last segment is left. No AudioContext → the whole take is transcribed at the end, as before.
   The rate limit is 30 calls/min/user to fit ~6 segments per note.
+- The API calls whisper's OpenAI-compatible `/v1/audio/transcriptions`, never the legacy `/asr`:
+  `/asr` takes its parameters in the query string and whisper's access log prints every URL, so
+  the prompt (text already transcribed) landed in clear in the container logs (until 2026-12).
+  Every parameter now goes in the multipart body; nothing transcript-related may go in a URL.
 - Beam size stays at whisper's default (5): smaller is faster but less accurate (Phil's call,
   2026-12). `ASR_CPU_THREADS` matches the container's 3-CPU limit.
 - The model (`WHISPER_MODEL`, default `small`) is a speed/quality trade-off on a CPU-only
