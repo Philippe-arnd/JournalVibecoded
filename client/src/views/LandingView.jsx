@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, Sparkles, Feather, Lock, Layout, Code2, Calendar, ChevronDown, Mic, Smartphone, Lightbulb, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Sparkles, Feather, Lock, Layout, Code2, Calendar, ChevronDown, Mic, Smartphone, Lightbulb, ShieldCheck, Flame, Settings, List, Plus, Play } from 'lucide-react';
 import Logo from '../components/Logo';
 
 // Animation Variants
@@ -105,7 +105,7 @@ export default function LandingView() {
             className="mt-20 relative mx-auto max-w-4xl"
           >
             <div className="absolute -inset-1 bg-gradient-to-r from-journal-accent to-purple-600 rounded-2xl blur opacity-20"></div>
-            <div className="relative bg-white border border-journal-200 rounded-2xl shadow-2xl overflow-hidden aspect-[16/10] md:aspect-[16/9] flex flex-col">
+            <div className="relative bg-white border border-journal-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col text-left">
               
               {/* Mock Browser Header */}
               <div className="h-10 bg-journal-50 border-b border-journal-200 flex items-center px-4 justify-between">
@@ -120,99 +120,8 @@ export default function LandingView() {
                 <div className="w-4"></div>
               </div>
 
-              {/* Mock Application Interface */}
-              <div className="flex-1 flex overflow-hidden bg-journal-50">
-                
-                {/* Sidebar (Mock) */}
-                <div className="w-16 border-r border-journal-200 hidden md:flex flex-col items-center py-6 gap-6 bg-white">
-                    <div className="w-8 h-8 bg-journal-900 rounded-lg flex items-center justify-center text-white"><Feather size={16} /></div>
-                    <div className="w-8 h-8 hover:bg-journal-100 rounded-lg flex items-center justify-center text-journal-400"><Calendar size={18} /></div>
-                    <div className="w-8 h-8 hover:bg-journal-100 rounded-lg flex items-center justify-center text-journal-400"><Mic size={18} /></div>
-                </div>
-
-                {/* Main Timeline Content */}
-                <div className="flex-1 p-6 md:p-10 overflow-hidden relative">
-                    
-                    {/* Header */}
-                    <div className="flex justify-between items-end mb-8">
-                        <div>
-                            <h3 className="text-2xl font-serif font-bold text-journal-900">Your Timeline</h3>
-                            <p className="text-sm text-journal-800/60">Thursday, Jan 22</p>
-                        </div>
-                        <div className="bg-white border border-journal-200 px-3 py-1 rounded-full text-xs font-medium text-journal-800 shadow-sm flex items-center gap-1">
-                             <Sparkles size={10} className="text-journal-accent"/> 12 Day Streak
-                        </div>
-                    </div>
-
-                    {/* Timeline Line */}
-                    <div className="absolute left-10 md:left-20 top-24 bottom-0 w-px bg-journal-200"></div>
-
-                    {/* Timeline Entries */}
-                    <div className="space-y-6 relative">
-
-                        {/* Entry 1 (Active/Today) */}
-                        <div className="flex gap-4 md:gap-6">
-                            <div className="flex-shrink-0 w-8 h-8 rounded-full bg-journal-accent border-4 border-journal-50 shadow-sm flex items-center justify-center relative z-10 mt-1">
-                                <Feather size={14} className="text-white" />
-                            </div>
-                            <div className="flex-1 bg-white p-5 rounded-xl border border-journal-200 shadow-sm">
-                                <div className="flex justify-between items-start mb-3">
-                                    <h4 className="font-bold text-journal-900">Daily Reflection</h4>
-                                    <span className="text-xs text-journal-400">10:42 AM</span>
-                                </div>
-                                <div className="space-y-2 mb-4">
-                                    {/* Abstract representations of the 4 sections */}
-                                    <div className="h-2 bg-teal-100 rounded w-full overflow-hidden">
-                                        <div className="h-full bg-teal-500 w-3/4"></div>
-                                    </div>
-                                    <div className="h-2 bg-orange-100 rounded w-full overflow-hidden">
-                                        <div className="h-full bg-orange-400 w-1/2"></div>
-                                    </div>
-                                    <div className="h-2 bg-blue-100 rounded w-full overflow-hidden">
-                                        <div className="h-full bg-blue-400 w-2/3"></div>
-                                    </div>
-                                </div>
-                                {/* Voice note */}
-                                <div className="bg-journal-50 rounded-lg p-3 border border-journal-100 flex gap-3">
-                                    <Mic size={16} className="text-journal-accent flex-shrink-0 mt-0.5" />
-                                    <div className="space-y-1">
-                                        <p className="text-xs font-bold text-journal-900 uppercase">Voice note · 0:42 · transcribed</p>
-                                        <p className="text-sm text-journal-800/80 leading-snug">
-                                            "Long walk this morning before work, and the planning meeting went much better than expected..."
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Entry 2 (Yesterday - Muted) */}
-                        <div className="flex gap-4 md:gap-6 opacity-60">
-                             <div className="flex-shrink-0 w-8 h-8 rounded-full bg-white border border-journal-300 flex items-center justify-center relative z-10 mt-1">
-                                <span className="text-[10px] font-bold text-journal-500">21</span>
-                            </div>
-                             <div className="flex-1 bg-white p-4 rounded-xl border border-journal-200">
-                                <div className="flex justify-between items-center">
-                                    <h4 className="font-medium text-journal-900">Wednesday Recap</h4>
-                                    <ChevronDown size={16} className="text-journal-400" />
-                                </div>
-                             </div>
-                        </div>
-
-                         {/* Entry 3 (Previous - Muted) */}
-                        <div className="flex gap-4 md:gap-6 opacity-40">
-                             <div className="flex-shrink-0 w-8 h-8 rounded-full bg-white border border-journal-300 flex items-center justify-center relative z-10 mt-1">
-                                <span className="text-[10px] font-bold text-journal-500">20</span>
-                            </div>
-                             <div className="flex-1 bg-white p-4 rounded-xl border border-journal-200">
-                                <div className="flex justify-between items-center">
-                                    <h4 className="font-medium text-journal-900">Tuesday Recap</h4>
-                                </div>
-                             </div>
-                        </div>
-
-                    </div>
-                </div>
-              </div>
+              {/* Mock Application Interface: static replica of HomeView's timeline */}
+              <TimelinePreview />
             </div>
           </motion.div>
 
@@ -445,4 +354,135 @@ function PrivacyPoint({ title, desc }) {
             <p className="text-journal-800/70 leading-relaxed">{desc}</p>
         </div>
     )
+}
+
+// Static replica of the app's timeline view (HomeView > TimelineView), shown in
+// the hero. Markup mirrors the real component's classes so the preview stays
+// faithful; keep the two in sync when the timeline UI changes.
+// 12-day streak ending Thursday Jan 22: Jan 11 -> Jan 22, grouped by week like the app.
+const PREVIEW_WEEKS = [
+  { label: 'Jan 19 - Jan 25', count: 4, days: [[22, 'Thursday'], [21, 'Wednesday'], [20, 'Tuesday'], [19, 'Monday']] },
+  { label: 'Jan 12 - Jan 18', count: 7, days: [[18, 'Sunday'], [17, 'Saturday'], [16, 'Friday']] },
+];
+
+const PREVIEW_SECTIONS = [
+  ['Professional', 'Planning meeting went much better than expected. We finally agreed on the Q1 scope.', true],
+  ['Personal', 'Long walk this morning before work, then dinner with Léa.', false],
+  ['Learning', 'A quick sketch on paper saves an hour of back and forth.', false],
+  ['Gratitude', <ul key="g"><li>Morning coffee</li><li>Team support</li><li>Walking the dog</li></ul>, false],
+];
+
+function TimelinePreview() {
+  return (
+    <div className="relative bg-journal-50 h-[560px] md:h-[640px] overflow-hidden" aria-hidden="true">
+      <div className="max-w-2xl mx-auto">
+        {/* Header */}
+        <div className="px-5 md:px-6 pt-6 md:pt-8 pb-6 flex justify-between items-start">
+          <div>
+            <div className="flex items-center gap-3">
+              <Logo size={28} />
+              <span className="text-2xl md:text-3xl font-serif font-medium text-journal-900">My Journal</span>
+            </div>
+            <div className="flex items-center gap-2 mt-2">
+              <p className="text-journal-500 text-sm md:text-base font-light whitespace-nowrap">Consistency is the key.</p>
+              <div className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1 rounded-full border shadow-sm whitespace-nowrap bg-orange-100 text-orange-600 border-orange-200">
+                <Flame size={16} fill="currentColor" strokeWidth={1} />
+                <span className="text-sm font-bold">12 Days</span>
+              </div>
+            </div>
+          </div>
+          <div className="hidden sm:flex items-center gap-1 text-journal-400">
+            <div className="p-2"><Calendar size={22} strokeWidth={1.5} /></div>
+            <div className="p-2"><Settings size={22} strokeWidth={1.5} /></div>
+          </div>
+        </div>
+
+        {/* View switcher */}
+        <div className="px-6 mb-8 flex justify-center">
+          <div className="bg-white/90 p-1 rounded-2xl shadow-sm border border-journal-100 flex gap-1">
+            <div className="px-5 py-2 rounded-xl flex items-center gap-2 text-sm font-medium bg-journal-900 text-white shadow-md">
+              <List size={16} strokeWidth={2} /> Timeline
+            </div>
+            <div className="px-5 py-2 rounded-xl flex items-center gap-2 text-sm font-medium text-journal-500">
+              <Sparkles size={16} strokeWidth={2} /> Insights
+            </div>
+          </div>
+        </div>
+
+        {/* Timeline */}
+        <div className="px-4 md:px-6">
+          <div className="max-w-xl mx-auto relative">
+            <div className="absolute left-1/2 top-0 bottom-0 w-px bg-journal-200/60 -translate-x-1/2" />
+            <div className="space-y-8 relative z-10">
+              <div className="flex justify-center">
+                <div className="bg-journal-900 text-white w-14 h-14 rounded-full shadow-xl shadow-journal-900/20 flex items-center justify-center border-[3px] border-journal-50">
+                  <Plus size={28} strokeWidth={1.5} />
+                </div>
+              </div>
+
+              {PREVIEW_WEEKS.map((week, wi) => (
+                <div key={week.label}>
+                  <div className="flex justify-center mb-5">
+                    <div className="bg-journal-50 border border-journal-200 px-4 py-1.5 rounded-full flex items-center gap-3 shadow-sm">
+                      <span className="text-xs font-bold text-journal-400 uppercase tracking-widest">{week.label}</span>
+                      <span className="w-px h-3 bg-journal-200" />
+                      <span className="text-[10px] font-bold bg-white text-journal-900 px-2 py-0.5 rounded-full border border-journal-100">
+                        {week.count} Entries
+                      </span>
+                    </div>
+                  </div>
+                  <div className="space-y-3">
+                    {week.days.map(([day, weekday], di) => (
+                      <PreviewCard key={day} day={day} weekday={weekday} expanded={wi === 0 && di === 0} />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Fade out: the timeline keeps going */}
+      <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-journal-50 to-transparent pointer-events-none" />
+    </div>
+  );
+}
+
+function PreviewCard({ day, weekday, expanded }) {
+  return (
+    <div className={`w-full bg-white rounded-2xl border border-journal-100 shadow-sm overflow-hidden ${expanded ? 'ring-1 ring-journal-900/5' : ''}`}>
+      <div className="p-4 md:p-5 flex justify-between items-center">
+        <div className="flex items-center gap-4">
+          <div className="flex flex-col items-center justify-center w-12 h-12 bg-journal-50 rounded-xl border border-journal-100 text-journal-900">
+            <span className="text-[10px] font-bold uppercase text-journal-400 leading-none mb-0.5">Jan</span>
+            <span className="text-lg font-serif font-bold leading-none">{day}</span>
+          </div>
+          <h3 className="font-serif font-medium text-lg text-journal-900">{weekday}</h3>
+        </div>
+        <div className={`w-8 h-8 rounded-full flex items-center justify-center ${expanded ? 'rotate-180 text-journal-900 bg-journal-50' : 'text-journal-300'}`}>
+          <ChevronDown size={20} strokeWidth={1.5} />
+        </div>
+      </div>
+      {expanded && (
+        <div className="border-t border-journal-50 p-5 md:p-6 space-y-5">
+          {PREVIEW_SECTIONS.map(([title, content, hasAudio]) => (
+            <div key={title}>
+              <h4 className="text-[10px] font-bold text-journal-400 uppercase mb-1.5 tracking-widest flex items-center gap-1.5">
+                {title}
+                {hasAudio && (
+                  <span className="inline-flex items-center justify-center w-4 h-4 rounded-full text-journal-300">
+                    <Play size={9} className="fill-current translate-x-[0.5px]" />
+                  </span>
+                )}
+              </h4>
+              <div className="text-journal-700 leading-relaxed text-sm md:text-base [&_ul]:list-disc [&_ul]:pl-5">
+                {content}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
