@@ -108,13 +108,19 @@ router.post(
 
         try {
             const contentType = req.get("content-type") || "audio/webm";
+            // OpenAI-compatible endpoint rather than the legacy /asr: every parameter goes in the
+            // form body. /asr only takes them in the query string, and whisper's access log
+            // printed every URL, so the previous segments' text (the prompt) ended up in clear in
+            // the container logs. chunking_strategy=auto turns on the same VAD filter as /asr's
+            // vad_filter=true (same defaults), which drops silence before decoding.
             const form = new FormData();
-            form.append("audio_file", new Blob([req.body], { type: contentType }), "recording.webm");
-
-            const url = `${WHISPER_URL}/asr?task=transcribe&output=json&vad_filter=true`
-                + (language === AUTO_LANGUAGE ? "" : `&language=${encodeURIComponent(language)}`)
-                + (prompt ? `&initial_prompt=${encodeURIComponent(prompt)}` : "");
-
+            form.append("file", new Blob([req.body], { type: contentType }), "recording.webm");
+            form.append("model", "whisper-1"); // required by the API, the container serves one model
+            form.append("response_format", "json");
+            form.append("chunking_strategy", "auto");
+            if (language !== AUTO_LANGUAGE) form.append("language", language);
+            if (prompt) form.append("prompt", prompt);
+            const url = `${WHISPER_URL}/v1/audio/transcriptions`;
             const whisperRes = await fetch(url, {
                 method: "POST",
                 body: form,
