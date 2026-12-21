@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { Loader2, ArrowLeft, Mail } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -14,7 +14,9 @@ export default function LoginView({ mode = 'login' }) {
   const [confirmPassword, setConfirmPassword] = useState('');
   const isSignUp = mode === 'signup';
   const [error, setError] = useState('');
-  const [showPasswordReset, setShowPasswordReset] = useState(false);
+  // Sent here by App for an expired or already used reset link: straight to asking for a new one.
+  const resetLinkError = !!useLocation().state?.resetLinkError;
+  const [showPasswordReset, setShowPasswordReset] = useState(resetLinkError);
   const [resetEmail, setResetEmail] = useState('');
   const [resetSent, setResetSent] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
@@ -49,7 +51,6 @@ export default function LoginView({ mode = 'login' }) {
     e.preventDefault();
     setError('');
     setLoading(true);
-    console.log('Attempting login for:', email);
 
     try {
       if (isSignUp) {
@@ -78,13 +79,10 @@ export default function LoginView({ mode = 'login' }) {
         }
       } else {
         const result = await signIn({ email, password });
-        console.log('SignIn result:', result);
-        
         if (result?.error) {
           setError(result.error.message || 'Invalid email or password');
         } else {
           // Explicit redirect on success
-          console.log('Login successful, redirecting to /home');
           navigate('/home');
         }
       }
@@ -154,6 +152,12 @@ export default function LoginView({ mode = 'login' }) {
                   placeholder="phil@example.com"
                 />
               </div>
+
+              {resetLinkError && !error && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
+                  This reset link has expired or was already used. Ask for a new one.
+                </div>
+              )}
 
               {error && (
                 <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
