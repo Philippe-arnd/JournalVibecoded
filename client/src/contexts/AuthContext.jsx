@@ -9,21 +9,16 @@ export const AuthProvider = ({ children }) => {
   const { data: session, isPending } = authClient.useSession();
   const [hasInitialized, setHasInitialized] = useState(false);
   const user = session?.user || null;
-  const [passwordRecoveryMode, setPasswordRecoveryMode] = useState(false);
+  // Opened from a password reset link.
+  const [passwordRecoveryMode, setPasswordRecoveryMode] = useState(() =>
+    window.location.pathname === '/update-password' &&
+    new URLSearchParams(window.location.search).has('token'));
 
   useEffect(() => {
     if (!isPending && !hasInitialized) {
         setHasInitialized(true);
     }
   }, [isPending, hasInitialized]);
-
-  useEffect(() => {
-     // Check for reset token
-     const params = new URLSearchParams(window.location.search);
-     if (params.get('token') && window.location.pathname === '/update-password') {
-         setPasswordRecoveryMode(true);
-     }
-  }, []);
 
   useEffect(() => {
     if (user) {
@@ -58,7 +53,8 @@ export const AuthProvider = ({ children }) => {
         // server).
         return authClient.requestPasswordReset({
             email,
-            redirectTo: "/update-password"
+            // Absolute: better-auth resolves a relative path against the API's own origin.
+            redirectTo: `${window.location.origin}/update-password`
         });
     },
     updateUserPassword: async (newPassword) => {

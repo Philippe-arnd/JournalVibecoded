@@ -113,8 +113,9 @@ function App() {
     return <PageLoader />;
   }
 
-  // Force password update if in recovery mode
-  if (user && passwordRecoveryMode) {
+  // Reset link opened (token in the URL): signed out or not, whoever forgot their password is
+  // signed out most of the time.
+  if (passwordRecoveryMode) {
     return (
       <Suspense fallback={<PageLoader />}>
         <Routes>
@@ -133,7 +134,7 @@ function App() {
       <Route path="/signup" element={user ? <Navigate to="/home" replace /> : <LoginView mode="signup" />} />
       <Route path="/privacy" element={<PrivacyPolicyView />} />
       <Route path="/terms" element={<TermsOfServiceView />} />
-      <Route path="/update-password" element={user ? <UpdatePasswordView /> : <Navigate to="/login" replace />} />
+      <Route path="/update-password" element={<InvalidResetLink />} />
 
       {/* Protected Routes */}
       <Route 
@@ -163,6 +164,13 @@ function App() {
     </Routes>
     </Suspense>
   );
+}
+
+// /update-password without a token (with one, App shows the form before the routes): better-auth
+// adds ?error= when the link has expired or was already used.
+function InvalidResetLink() {
+  const { search } = useLocation();
+  return <Navigate to="/login" replace state={{ resetLinkError: new URLSearchParams(search).has('error') }} />;
 }
 
 // Component for authenticated home route
