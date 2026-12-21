@@ -3,8 +3,9 @@
   "private": true,
   "scripts": {
     "test:server": "cd server && npm test",
+    "test:client": "cd client && npm test",
     "test:infra": "tsx scripts/validate-deployment.ts",
-    "test:all": "npm run test:infra && npm run test:server",
+    "test:all": "npm run test:infra && npm run test:client && npm run test:server",
     "lint:client": "cd client && npm run lint"
   },
   "devDependencies": {

@@ -33,7 +33,8 @@ function formatTime(seconds) {
 // `audioSrc`: a playable source already in memory (fresh take, or loaded earlier).
 // `hasStoredAudio` + `loadAudio()`: a saved recording, downloaded only when play is pressed.
 // `onAudioRecorded(blob)`: a new take; may reject if it could not be kept.
-// `onTranscript(text, { continuation })`: continuation = next part of the same recording.
+// `onTranscript(text, { continuation })`: continuation = next part of the same recording. Also
+// called after this button is gone (card swiped away, view closed): the text is never dropped.
 // `onBusyChange(bool)`: true once the recording is stopped and until its last transcript part is in
 // (parts transcribed while still recording show up as text, with no waiting indicator).
 export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, onAudioRecorded, onTranscript, onBusyChange }) {
@@ -62,7 +63,7 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
     transcriptQueueRef.current = transcriptQueueRef.current.then(async () => {
       try {
         const text = await transcribeAudio(blob, getTranscriptionLanguage(), transcriptSoFarRef.current);
-        if (!text || !mountedRef.current) return;
+        if (!text) return;
         transcriptSoFarRef.current = `${transcriptSoFarRef.current} ${text}`.trim().slice(-PROMPT_CHARS);
         // Every part after the first goes right after the previous one, not at the caret.
         const continuation = segmentResultRef.current.texts > 0;
@@ -111,13 +112,24 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
     }
   }, []);
 
+  const stopRecording = useCallback(() => {
+    if (segmenterRef.current) {
+      segmenterDoneRef.current = segmenterRef.current.stop();
+      segmenterRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      stopRecording(); // left while recording: the take is kept and transcribed like any other
       releaseResources();
     };
-  }, [releaseResources]);
+  }, [releaseResources, stopRecording]);
 
   // A new recording invalidates the player's position and duration.
   useEffect(() => {
@@ -129,16 +141,6 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
       audioRef.current?.play().catch(() => setErrorMessage('Lecture impossible.'));
     }
   }, [audioSrc]);
-
-  const stopRecording = useCallback(() => {
-    if (segmenterRef.current) {
-      segmenterDoneRef.current = segmenterRef.current.stop();
-      segmenterRef.current = null;
-    }
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      mediaRecorderRef.current.stop();
-    }
-  }, []);
 
   const startRecording = async () => {
     setErrorMessage(null);
@@ -194,9 +196,9 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
             // Segments were transcribed while recording: only the last ones are left.
             await segmenterDoneRef.current;
             await transcriptQueueRef.current;
-            if (!mountedRef.current) return;
             const { texts, error } = segmentResultRef.current;
             if (texts > 0) lensTrack('voice_transcribed');
+            if (!mountedRef.current) return;
             if (error) {
               setErrorMessage(texts > 0
                 ? "Une partie de l'enregistrement n'a pas pu être transcrite. L'audio a été conservé."
@@ -206,7 +208,6 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
             }
           } else {
             const text = await transcribeAudio(blob, getTranscriptionLanguage());
-            if (!mountedRef.current) return;
             if (text) {
               await onTranscript(text);
               lensTrack('voice_transcribed');
