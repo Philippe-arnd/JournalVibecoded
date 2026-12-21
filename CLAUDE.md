@@ -476,7 +476,7 @@ VITE_API_URL=http://localhost:3000/api
 
 ## Build Tools
 
-- **Frontend**: Vite with @vitejs/plugin-react (using rolldown-vite for faster builds)
+- **Frontend**: Vite with @vitejs/plugin-react (Vite 8, bundled by Rolldown)
 - **Backend**: TypeScript compiled to CommonJS
 - **Database**: Drizzle ORM with PostgreSQL driver
 - **Auth**: Better Auth (self-hosted, not Supabase in current version)
