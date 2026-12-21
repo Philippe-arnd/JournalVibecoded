@@ -57,7 +57,17 @@ const toClientList = (serverEntries) => serverEntries.map((e) => parseEntry(toCl
 
 const SYNC_MARGIN_MS = 5 * 60 * 1000;
 
+// Saves in flight, so opening an entry can wait for them instead of loading the text from before.
+const savesInFlight = new Set();
+
 export const entryService = {
+  // Resolves with true once the saves in flight are done, false when there was none.
+  async pendingSaves() {
+    if (savesInFlight.size === 0) return false;
+    await Promise.allSettled([...savesInFlight]);
+    return true;
+  },
+
   // READ: the timeline, from the local cache first, then only what changed on the server.
   // `onCached(list)` is called with the cached timeline (if any) before the network round trip;
   // the promise resolves with the up-to-date list. See utils/entryCache.js.
@@ -92,7 +102,7 @@ export const entryService = {
     }
 
     // Sent in clear over TLS; the server encrypts at rest.
-    const data = await apiRequest('/entries', {
+    const request = apiRequest('/entries', {
         method: 'POST',
         keepalive,
         body: JSON.stringify({
@@ -100,6 +110,8 @@ export const entryService = {
             ...payload
         })
     });
+    savesInFlight.add(request);
+    const data = await request.finally(() => savesInFlight.delete(request));
 
     const entry = toClientEntry(data);
 

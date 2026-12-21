@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, forwardRef, useImperativeHandle } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, forwardRef, useImperativeHandle } from 'react';
 import { lensTrack } from '../openlens';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, X, Check, Loader2, Bold, List, Indent, Outdent } from 'lucide-react';
@@ -73,10 +73,14 @@ const hasText = (html) => !!html && html.replace(/<[^>]*>/g, '').replace(/&nbsp;
 // the placeholder would go.
 const hasContent = (html) => hasText(html) || /<(ul|ol|li|blockquote)[\s>]/i.test(html || '');
 
+const escapeHtml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, transcribing }, ref) => {
   const editorRef = useRef(null);
   // Text node of the last voice transcript part, where the next part of the same recording goes.
   const lastTypedNodeRef = useRef(null);
+  // Set while a transcript part is being revealed: shows the rest of it at once.
+  const finishRevealRef = useRef(null);
 
   // Initial value only
   useEffect(() => {
@@ -91,6 +95,11 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
       onChange(editorRef.current.innerHTML);
     }
   };
+
+  // The card goes away (swipe, close) in the middle of a reveal: put the whole part in and report
+  // it, or the end of the transcript would be lost. A layout cleanup, so it runs before the
+  // parent's own unmount save.
+  useLayoutEffect(() => () => finishRevealRef.current?.(), []);
 
   const exec = (command, val = null) => {
     document.execCommand(command, false, val);
@@ -160,9 +169,22 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
 
       const CHARS_PER_TICK = 3;
       let index = 0;
+      const finish = () => {
+        finishRevealRef.current = null;
+        done();
+      };
+      finishRevealRef.current = () => {
+        if (el.contains(textNode)) {
+          textNode.textContent = prefix + text;
+          onChange(el.innerHTML);
+        }
+        finish();
+      };
       const revealNext = () => {
-        if (!editorRef.current || !editorRef.current.contains(textNode)) return done();
-        index = Math.min(index + CHARS_PER_TICK, text.length);
+        if (finishRevealRef.current === null) return; // already finished by the unmount
+        if (!editorRef.current || !editorRef.current.contains(textNode)) return finish();
+        // Hidden page: animation frames are paused, so show everything now.
+        index = document.hidden ? text.length : Math.min(index + CHARS_PER_TICK, text.length);
         textNode.textContent = prefix + text.slice(0, index);
         handleInput();
         if (index < text.length) {
@@ -177,7 +199,7 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
             selection?.removeAllRanges();
             selection?.addRange(finalRange);
           }
-          done();
+          finish();
         }
       };
       revealNext();
@@ -243,7 +265,10 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
   );
 });
 
-export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
+// `onFinish(saved)` / `onClose(saved)`: leaving, with the last saved entry if there is one.
+// `onLateSave(saved)`: something was still to be saved when the view went away (back button, a
+// transcript arriving after closing) and now is.
+export default function EntryCreationView({ onClose, onFinish, onLateSave, initialEntry }) {
   const [currentSectionIndex, setCurrentSectionIndex] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   // Recording stopped, transcript still coming (VoiceInputButton).
@@ -257,6 +282,10 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
     learning_reflections: initialEntry?.learning_reflections || '',
     gratitude: initialEntry?.gratitude || ''
   });
+  // Same values, updated synchronously: saves and late transcripts read them here, never from the
+  // render they were created in.
+  const dataRef = useRef(entryData);
+  const mountedRef = useRef(true);
 
   // Voice notes live outside entryData: they are uploaded on their own (binary, as soon as
   // they are recorded) and saved recordings are only downloaded when play is pressed.
@@ -274,7 +303,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
       .then(() => {
         if (pendingAudioRef.current.get(field) === blob) pendingAudioRef.current.delete(field);
       })
-      .catch((error) => console.error('Audio upload failed, will retry on next save', error))
+      .catch((error) => console.error('Audio upload failed, will retry', error))
       .finally(() => {
         if (uploadsRef.current.get(field)?.promise === promise) uploadsRef.current.delete(field);
       });
@@ -294,6 +323,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
     rememberSectionAudio(entryData.entry_date, field, src);
     pendingAudioRef.current.set(field, blob);
     await uploadAudio(field, blob);
+    reportSaveState();
   };
 
   const loadAudio = async (field) => {
@@ -302,7 +332,10 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
     return src;
   };
 
-  const editorRef = useRef(null);
+  // One editor per section: during the swipe animation two cards are mounted, and a single shared
+  // ref was reset to null when the leaving card unmounted, so the transcript parts of the new
+  // card went nowhere until the next render.
+  const [editors] = useState(() => new Map()); // field -> editor handle
   const viewportBox = useVisualViewportBox();
 
   // Calculate direction for animation (1 for next, -1 for prev)
@@ -316,24 +349,41 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
   // same not-yet-created row (upsert-by-date would otherwise double-insert).
   const saveQueueRef = useRef(Promise.resolve());
 
+  const completedRef = useRef(false);
+  // Consecutive failed saves: shows the warning and spaces the retries.
+  const [saveFailures, setSaveFailures] = useState(0);
+
   const updateEntryField = (field, value) => {
     dirtyFieldsRef.current.add(field);
-    setEntryData(prev => ({ ...prev, [field]: value }));
+    dataRef.current = { ...dataRef.current, [field]: value };
+    setEntryData(dataRef.current);
   };
 
+  const hasUnsaved = () => dirtyFieldsRef.current.size > 0 || pendingAudioRef.current.size > 0;
+
+  // After a save or an upload. A take still pending with no upload running has failed.
+  const reportSaveState = (textFailed = false) => {
+    const audioFailed = [...pendingAudioRef.current.keys()].some((field) => !uploadsRef.current.has(field));
+    setSaveFailures((count) => (textFailed || audioFailed ? count + 1 : 0));
+  };
+
+  // Resolves with the last saved entry, or null when the save failed.
   // `keepalive`: the request survives the page being hidden or closed (pagehide).
   const saveProgress = (completed = false, { keepalive = false } = {}) => {
     const fieldsToSave = Array.from(dirtyFieldsRef.current);
     if (fieldsToSave.length === 0 && !completed) {
-      return saveQueueRef.current; // nothing changed, skip the round-trip
+      // No text changed: only wait for the save in flight and send the recordings left.
+      return Promise.all([saveQueueRef.current, flushPendingAudio()]).then(([saved]) => saved);
     }
     dirtyFieldsRef.current.clear();
+    if (completed) completedRef.current = true;
 
-    const payload = { entry_date: entryData.entry_date, completed };
-    fieldsToSave.forEach(field => { payload[field] = entryData[field]; });
+    const payload = { entry_date: dataRef.current.entry_date, completed: completedRef.current };
+    fieldsToSave.forEach(field => { payload[field] = dataRef.current[field]; });
 
     const run = async () => {
       setIsSaving(true);
+      let failed = false;
       // Text and recordings are independent on the server: send them side by side.
       const audioDone = flushPendingAudio();
       try {
@@ -342,10 +392,12 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
         return saved;
       } catch (error) {
         console.error("Failed to save:", error);
-        fieldsToSave.forEach(field => dirtyFieldsRef.current.add(field)); // retry next save
+        failed = true;
+        fieldsToSave.forEach(field => dirtyFieldsRef.current.add(field)); // retried below
         return null;
       } finally {
         setIsSaving(false);
+        reportSaveState(failed);
       }
     };
 
@@ -355,17 +407,35 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
 
   // Typing is saved on its own, not only when moving to the next card: on a phone the app can be
   // backgrounded or killed mid-card (a call, switching apps) and the text would be lost.
+  // A failed save is tried again, without waiting for more typing.
   const AUTOSAVE_DELAY_MS = 2000;
+  const RETRY_DELAY_MS = 10000;
   useEffect(() => {
-    if (dirtyFieldsRef.current.size === 0) return undefined;
-    const timer = setTimeout(() => saveProgress(false), AUTOSAVE_DELAY_MS);
+    if (!hasUnsaved()) return undefined;
+    const timer = setTimeout(() => {
+      // Only recordings left: saveProgress has no text to send, so report their outcome here.
+      const audioOnly = dirtyFieldsRef.current.size === 0;
+      saveProgress(false).then(() => { if (audioOnly) reportSaveState(); });
+    }, saveFailures > 0 ? RETRY_DELAY_MS : AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entryData]);
+  }, [entryData, saveFailures]);
+
+  // For what is left once the view is gone: save it and tell the timeline.
+  const saveLate = async () => {
+    if (!hasUnsaved()) return;
+    const saved = await saveProgress(false, { keepalive: true });
+    if (saved) onLateSave?.(saved);
+  };
 
   const saveProgressRef = useRef(saveProgress);
-  useEffect(() => { saveProgressRef.current = saveProgress; });
+  const saveLateRef = useRef(saveLate);
   useEffect(() => {
+    saveProgressRef.current = saveProgress;
+    saveLateRef.current = saveLate;
+  });
+  useEffect(() => {
+    mountedRef.current = true;
     const flush = () => {
       if (document.visibilityState === 'hidden' && dirtyFieldsRef.current.size > 0) {
         saveProgressRef.current(false, { keepalive: true });
@@ -376,8 +446,21 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
     return () => {
       document.removeEventListener('visibilitychange', flush);
       window.removeEventListener('pagehide', flush);
+      mountedRef.current = false;
+      // Left without the buttons (browser back): save what the autosave had not sent yet.
+      saveLateRef.current();
     };
   }, []);
+
+  // A transcript part belongs to the section it was recorded in, wherever the user is by now:
+  // in its editor if the card is on screen, else at the end of the section's text.
+  const insertTranscript = (field, text, options) => {
+    const editor = editors.get(field);
+    if (editor) return editor.insertTypedText(text, options);
+    const current = dataRef.current[field];
+    updateEntryField(field, `${current}${hasText(current) ? ' ' : ''}${escapeHtml(text)}`);
+    return mountedRef.current ? Promise.resolve() : saveLate();
+  };
 
   const handleNext = () => {
     if (currentSectionIndex < SECTIONS.length - 1) {
@@ -396,9 +479,32 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
     }
   };
 
+  // Leaving only once everything is saved. On a failure (`saved` null, or a take not uploaded)
+  // the view stays, with the text in it. Text added during that last save goes with saveLate.
+  const leavingRef = useRef(false);
   const handleComplete = async () => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
     const saved = await saveProgress(true);
-    onFinish(saved);
+    leavingRef.current = false;
+    if (!mountedRef.current) return;
+    if (saved && pendingAudioRef.current.size === 0) onFinish(saved);
+    else setSaveFailures((count) => count + 1);
+  };
+
+  const closingRef = useRef(false);
+  const handleClose = async () => {
+    const confirmLeave = () => window.confirm('Your last changes are not saved yet. Leave and lose them?');
+    // Second press while the save hangs (bad network): let the user out.
+    if (closingRef.current) {
+      if (confirmLeave()) onClose(null);
+      return;
+    }
+    closingRef.current = true;
+    const saved = await saveProgress(false);
+    closingRef.current = false;
+    if (!mountedRef.current) return;
+    if ((saved !== null && pendingAudioRef.current.size === 0) || confirmLeave()) onClose(saved);
   };
 
   // Variants for card stack animation
@@ -439,7 +545,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
     >
       {/* Header */}
       <div className="px-6 pt-4 pb-1 flex justify-between items-center z-50 shrink-0">
-        <button onClick={onClose} className="p-2 -ml-2 text-journal-500 hover:text-journal-900 transition-colors bg-white/50 rounded-full hover:bg-white">
+        <button onClick={handleClose} aria-label="Close" className="p-2 -ml-2 text-journal-500 hover:text-journal-900 transition-colors bg-white/50 rounded-full hover:bg-white">
           <X size={24} />
         </button>
         <div className="flex items-center gap-3">
@@ -451,6 +557,12 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
           </div>
         </div>
       </div>
+
+      {saveFailures > 0 && (
+        <div role="alert" className="mx-6 mt-1 px-4 py-2 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700 z-50 shrink-0">
+          Not saved yet. Keep this page open: your entry is still here and saving will be retried.
+        </div>
+      )}
 
       {/* Card Stack Container */}
       <div className="flex-1 min-h-0 relative flex items-center justify-center p-4">
@@ -512,6 +624,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
             <div className="absolute top-6 right-6 z-20">
               <button 
                 onClick={handleNext}
+                aria-label={currentSectionIndex === SECTIONS.length - 1 ? 'Finish' : 'Next section'}
                 className="bg-journal-900 text-white p-3 rounded-full shadow-lg shadow-journal-900/20 hover:scale-105 active:scale-95 transition-all flex items-center gap-2"
               >
                 {currentSectionIndex === SECTIONS.length - 1 ? <Check size={20} /> : <ArrowRight size={20} />}
@@ -522,6 +635,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
                 <div className="absolute top-6 left-6 z-20">
                   <button 
                     onClick={handlePrev}
+                    aria-label="Previous section"
                     className="bg-white border border-journal-100 text-journal-500 p-2 rounded-full shadow-sm hover:text-journal-900 hover:scale-105 active:scale-95 transition-all"
                   >
                     <ArrowLeft size={18} />
@@ -551,7 +665,13 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
               </p>
               
               <RichTextEditor
-                ref={editorRef}
+                ref={(handle) => {
+                  const { field } = section;
+                  editors.set(field, handle);
+                  return () => {
+                    if (editors.get(field) === handle) editors.delete(field);
+                  };
+                }}
                 value={entryData[section.field]}
                 onChange={(newValue) => {
                   const { field } = section;
@@ -565,7 +685,7 @@ export default function EntryCreationView({ onClose, onFinish, initialEntry }) {
                     hasStoredAudio={storedAudio.has(section.audioField)}
                     loadAudio={() => loadAudio(section.audioField)}
                     onAudioRecorded={(blob) => handleAudioRecorded(section.audioField, blob)}
-                    onTranscript={(text, options) => editorRef.current?.insertTypedText(text, options)}
+                    onTranscript={(text, options) => insertTranscript(section.field, text, options)}
                     onBusyChange={setVoiceBusy}
                   />
                 }

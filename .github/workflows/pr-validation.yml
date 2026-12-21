@@ -24,7 +24,7 @@ jobs:
         npm ci --prefix client &&
         npm ci --prefix server
       cache-dependency-path: package-lock.json
-      lint-command: npm run lint:client && npm run test:infra
+      lint-command: npm run lint:client && npm run test:client && npm run test:infra
       build-command: npm run build --prefix client && npm run build --prefix server
       test-command: cd server && npx vitest run --coverage --coverage.reporter=json-summary --coverage.reporter=text
       coverage-dir: server/coverage

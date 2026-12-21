@@ -49,9 +49,9 @@ function App() {
   const cacheShownForRef = useRef(null);
   const userId = user?.id;
 
-  // Centralized Data Loading
+  // Centralized Data Loading. Resolves with the up-to-date list, or null when it failed.
   const loadData = useCallback((background = false, { fresh = false } = {}) => {
-    if (!userId) return Promise.resolve();
+    if (!userId) return Promise.resolve(null);
 
     const fetchAndApply = async () => {
       if (!background && !hasEntriesRef.current) setDataLoading(true);
@@ -68,8 +68,10 @@ function App() {
         });
         hasEntriesRef.current = (entryData || []).length > 0;
         setEntries(entryData || []);
+        return entryData || [];
       } catch (error) {
         console.error('Error loading data:', error);
+        return null;
       } finally {
         if (!background) setDataLoading(false);
       }
@@ -152,7 +154,7 @@ function App() {
         path="/create" 
         element={
           user ? (
-            <AuthenticatedCreate onDataUpdate={loadData} onEntrySaved={upsertEntry} />
+            <AuthenticatedCreate entries={entries} onDataUpdate={loadData} onEntrySaved={upsertEntry} />
           ) : (
             <Navigate to="/login" replace />
           )
@@ -182,7 +184,7 @@ function AuthenticatedHome({ entries, refreshData, loading }) {
     } else {
       const today = getLocalDateStr();
       const todayEntry = entries.find(e => e.entry_date === today);
-      navigate('/create', { state: { entry: todayEntry || null } });
+      navigate('/create', { state: { entry: todayEntry || { entry_date: today } } });
     }
   };
 
@@ -223,29 +225,59 @@ function AuthenticatedHome({ entries, refreshData, loading }) {
   );
 }
 
+// Opening waits at most this long for the server's version of the entry.
+const OPEN_TIMEOUT_MS = 8000;
+
 // Component for authenticated create route
-function AuthenticatedCreate({ onDataUpdate, onEntrySaved }) {
+function AuthenticatedCreate({ entries, onDataUpdate, onEntrySaved }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const selectedEntry = location.state?.entry;
+  // The entry in the navigation state is only a pointer to a day: the browser keeps that state
+  // across reloads, so its text can be older than what was saved since (typically a phone that
+  // killed the tab), and editing it would overwrite the newer text. Load the day's entry first,
+  // and fix it once: later list refreshes must not remount the editor.
+  const [initialEntry, setInitialEntry] = useState(null);
+  const entriesRef = useRef(entries);
+  useEffect(() => { entriesRef.current = entries; }, [entries]);
 
-  const handleEntryFinish = (savedEntry) => {
-    onEntrySaved(savedEntry); // shown on the timeline immediately
-    onDataUpdate(true, { fresh: true }); // then reconciled with the server in the background
+  useEffect(() => {
+    let cancelled = false;
+    const requested = location.state?.entry;
+    const date = requested?.entry_date || getLocalDateStr();
+    const open = (list) => {
+      if (cancelled) return;
+      const known = (list || entriesRef.current).find(e => e.entry_date === date);
+      // Without an answer from the server, the navigation state is still better than nothing.
+      setInitialEntry(prev => prev || known || (!list && requested) || { entry_date: date });
+    };
+    const timer = setTimeout(() => open(null), OPEN_TIMEOUT_MS);
+    entryService.pendingSaves()
+      .then((waited) => onDataUpdate(true, { fresh: waited }))
+      .then(open);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleLeave = (savedEntry) => {
+    if (savedEntry) {
+      onEntrySaved(savedEntry); // shown on the timeline immediately
+      onDataUpdate(true, { fresh: true }); // then reconciled with the server in the background
+    }
     navigate('/home');
   };
 
-  const handleClose = () => {
-    navigate('/home');
-  };
+  if (!initialEntry) return <PageLoader />;
 
   return (
     <div className="min-h-screen bg-journal-50 font-sans text-journal-900">
       <EntryCreationView
-        key={selectedEntry?.id || 'new'}
-        initialEntry={selectedEntry}
-        onFinish={handleEntryFinish}
-        onClose={handleClose}
+        initialEntry={initialEntry}
+        onFinish={handleLeave}
+        onClose={handleLeave}
+        onLateSave={onEntrySaved}
       />
     </div>
   );

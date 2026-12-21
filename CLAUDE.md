@@ -26,8 +26,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ### Root Level
 ```bash
 npm install                    # Install all dependencies (client + server + root)
-npm run test:all              # Run all tests (infrastructure + server)
+npm run test:all              # Run all tests (infrastructure + client + server)
 npm run test:server           # Run server tests only
+npm run test:client           # Run client tests only
 npm run test:infra            # Run infrastructure validation script
 npm run lint:client           # Lint client code
 ```
@@ -38,6 +39,7 @@ npm run dev                   # Start Vite dev server (http://localhost:5173)
 npm run build                 # Build for production
 npm run preview              # Preview production build locally
 npm run lint                 # Run ESLint
+npm test                     # Run Vitest (jsdom)
 ```
 
 ### Server (`server/`)
@@ -295,7 +297,14 @@ late-night entry in France would land on the previous day).
 ### Auto-Save Pattern
 
 Entry creation uses optimistic auto-save:
-- Save triggers on section navigation and when the page is hidden (`keepalive`), not on every keystroke
+- Save triggers 2s after the last change, on section navigation, when the page is hidden
+  (`keepalive`) and when the view goes away; a failed save shows a warning and is retried
+- "Finish" and "Close" leave only once the save succeeded ("Close" asks when it did not)
+- Late results belong to their section: a transcript arriving after a swipe or after closing is
+  still added to the section it was recorded in. Each card registers its own editor handle: two
+  cards are mounted during the swipe, so never share one ref between them
+- `/create` loads the day's entry from the server before showing the editor. The navigation state
+  only says which day: browsers keep it across reloads, so its text can be stale
 - Uses `entryService.saveEntry()` with upsert logic
 - No explicit "Save" button needed
 
@@ -313,9 +322,10 @@ All user data is protected by RLS:
 **Multi-layered Testing Strategy**:
 
 ```bash
-npm run test:all              # Run infrastructure validation + server tests
+npm run test:all              # Run infrastructure validation + client and server tests
 npm run test:infra            # Infrastructure validation (validates deployment standards)
-npm run --prefix server test  # Run Vitest suite (server only)
+npm run --prefix server test  # Run the server's Vitest suite
+npm run --prefix client test  # Run the client's Vitest suite
 npm run --prefix server test:rls  # Test Row-Level Security policies
 ```
 
@@ -329,6 +339,10 @@ npm run --prefix server test:rls  # Test Row-Level Security policies
 - Scope: Route protection (401 Unauthorized), health checks, API integrity
 - Location: `server/src/__tests__/`
 - Framework: Vitest + Supertest for HTTP testing
+
+**Client Testing** (Vitest + Testing Library, jsdom):
+- Scope: nothing written or dictated is lost (saves, transcripts, reload of `/create`)
+- Location: `client/src/__tests__/`; runs in PR Validation as part of the lint step
 
 All tests must pass before merging to main.
 
