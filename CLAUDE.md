@@ -216,17 +216,12 @@ into the editor with a typewriter effect. The take itself is uploaded on its own
   stops. Two layers: the VAD filter (`chunking_strategy=auto`) drops silence before decoding,
   and `stripHallucinatedTrailers()` in the route removes known phrases from the *end* of
   the text only. Add new phrases to `HALLUCINATED_TRAILERS` as they show up.
-- **Progressive transcription** (`utils/speechSegmenter.js`): while recording, a second
-  `MediaRecorder` on the same stream is restarted at natural pauses (silence >=350ms once a
-  segment is >=10s, forced at 25s), so each segment is a standalone file. Segments are
-  transcribed one after the other as they come, each with the last 200 chars of text so far
-  as whisper's prompt (`?prompt=` to the API, capped at 500 server-side) to keep context across
-  cuts; text appears in the editor while the user is still talking, and after "stop" only the
-  last segment is left. No AudioContext → the whole take is transcribed at the end, as before.
-  The rate limit is 30 calls/min/user to fit ~6 segments per note.
+- A recording is transcribed in one go after "stop". Transcribing it by segments while recording
+  was tried in 2026-12 and removed: every call costs ~3s whatever its length (measured in prod: 1.3s
+  of audio in 3.4s), notes usually last ~30s, and cutting takes context away from whisper.
 - The API calls whisper's OpenAI-compatible `/v1/audio/transcriptions`, never the legacy `/asr`:
   `/asr` takes its parameters in the query string and whisper's access log prints every URL, so
-  the prompt (text already transcribed) landed in clear in the container logs (until 2026-12).
+  the prompt (text already transcribed, no longer sent) landed in clear in the container logs (until 2026-12).
   Every parameter now goes in the multipart body; nothing transcript-related may go in a URL.
 - Beam size stays at whisper's default (5): smaller is faster but less accurate (Phil's call,
   2026-12). `ASR_CPU_THREADS` matches the container's 3-CPU limit.

@@ -77,9 +77,7 @@ const escapeHtml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').r
 
 const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, transcribing }, ref) => {
   const editorRef = useRef(null);
-  // Text node of the last voice transcript part, where the next part of the same recording goes.
-  const lastTypedNodeRef = useRef(null);
-  // Set while a transcript part is being revealed: shows the rest of it at once.
+  // Set while a transcript is being revealed: shows the rest of it at once.
   const finishRevealRef = useRef(null);
 
   // Initial value only
@@ -139,33 +137,18 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
     },
     // Same insertion point as insertText, but reveals the text progressively
     // (typewriter effect) instead of all at once — used for voice transcripts.
-    // Resolves once the whole text is shown, so successive transcript parts can be chained.
-    // `continuation`: the next part of the same recording. It goes right after the previous
-    // part's text node, never through the live selection: between two parts the caret, the
-    // focus and the selection move (stop tap, keyboard, Android IME), and inserting "at the
-    // caret" then replaced or misplaced the parts already typed (only the last one was left).
-    insertTypedText(text, { continuation = false } = {}) {
+    // Resolves once the whole text is shown.
+    insertTypedText(text) {
       const el = editorRef.current;
       if (!el || !text) return Promise.resolve();
       let done;
       const finished = new Promise((resolve) => { done = resolve; });
-      const previous = lastTypedNodeRef.current;
-      const textNode = document.createTextNode('');
-      let selection = window.getSelection();
-      let prefix;
-      if (continuation && previous && el.contains(previous)) {
-        prefix = /\s$/.test(previous.textContent) ? '' : ' ';
-        previous.after(textNode);
-      } else {
-        el.focus();
-        const insertion = getInsertionRange(el);
-        selection = insertion.selection;
-        insertion.range.deleteContents();
-        prefix = el.textContent && !/\s$/.test(el.textContent) ? ' ' : '';
-        insertion.range.insertNode(textNode);
-      }
-      textNode.textContent = prefix;
-      lastTypedNodeRef.current = textNode;
+      el.focus();
+      const { selection, range } = getInsertionRange(el);
+      range.deleteContents();
+      const prefix = el.textContent && !/\s$/.test(el.textContent) ? ' ' : '';
+      const textNode = document.createTextNode(prefix);
+      range.insertNode(textNode);
 
       const CHARS_PER_TICK = 3;
       let index = 0;
@@ -256,7 +239,7 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
         data-placeholder={placeholder}
         data-empty={!hasContent(value)}
         // Recording stopped, transcript still coming: index.css draws pulsing dots after the last
-        // word, so a transcript that arrives in parts doesn't look finished too early.
+        // word.
         data-transcribing={transcribing ? 'true' : undefined}
         aria-busy={transcribing || undefined}
         style={{ minHeight: '4.5rem' }}
@@ -333,7 +316,7 @@ export default function EntryCreationView({ onClose, onFinish, onLateSave, initi
   };
 
   // One editor per section: during the swipe animation two cards are mounted, and a single shared
-  // ref was reset to null when the leaving card unmounted, so the transcript parts of the new
+  // ref was reset to null when the leaving card unmounted, so the transcript of the new
   // card went nowhere until the next render.
   const [editors] = useState(() => new Map()); // field -> editor handle
   const viewportBox = useVisualViewportBox();
@@ -452,11 +435,11 @@ export default function EntryCreationView({ onClose, onFinish, onLateSave, initi
     };
   }, []);
 
-  // A transcript part belongs to the section it was recorded in, wherever the user is by now:
+  // A transcript belongs to the section it was recorded in, wherever the user is by now:
   // in its editor if the card is on screen, else at the end of the section's text.
-  const insertTranscript = (field, text, options) => {
+  const insertTranscript = (field, text) => {
     const editor = editors.get(field);
-    if (editor) return editor.insertTypedText(text, options);
+    if (editor) return editor.insertTypedText(text);
     const current = dataRef.current[field];
     updateEntryField(field, `${current}${hasText(current) ? ' ' : ''}${escapeHtml(text)}`);
     return mountedRef.current ? Promise.resolve() : saveLate();
@@ -685,7 +668,7 @@ export default function EntryCreationView({ onClose, onFinish, onLateSave, initi
                     hasStoredAudio={storedAudio.has(section.audioField)}
                     loadAudio={() => loadAudio(section.audioField)}
                     onAudioRecorded={(blob) => handleAudioRecorded(section.audioField, blob)}
-                    onTranscript={(text, options) => insertTranscript(section.field, text, options)}
+                    onTranscript={(text) => insertTranscript(section.field, text)}
                     onBusyChange={setVoiceBusy}
                   />
                 }

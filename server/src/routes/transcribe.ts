@@ -19,7 +19,6 @@ const SUPPORTED_LANGUAGES = new Set(["fr", "en", "it", "es", "de"]);
 // explicit choice, never as the default: detection reads only the first 30s window and
 // gets confused by code-switching, which is common when dictating technical notes.
 const AUTO_LANGUAGE = "auto";
-const MAX_PROMPT_CHARS = 500;
 
 // The client caps recordings at 60s (~240KB of 32kbps opus). 5MB leaves room for
 // browsers that fall back to a bulkier codec without letting a bypassed client
@@ -64,9 +63,7 @@ export function stripHallucinatedTrailers(text: string): string {
 // caller in a loop can starve the rest. Sliding window, in-memory: this is a
 // throttle against accidental hammering, not a security boundary.
 const RATE_LIMIT_WINDOW_MS = 60_000;
-// A recording is now transcribed in segments while it is being made (client
-// utils/speechSegmenter.js, >=10s each, so up to ~6 calls for a 60s note).
-const RATE_LIMIT_MAX_CALLS = 30;
+const RATE_LIMIT_MAX_CALLS = 10;
 const RATE_LIMIT_MAX_TRACKED_USERS = 1000;
 const recentCalls = new Map<string, number[]>();
 
@@ -102,24 +99,20 @@ router.post(
             return res.status(400).json({ error: "Unsupported language" });
         }
         const language = requested || WHISPER_LANGUAGE;
-        // End of the text already transcribed when this is the next segment of the same
-        // recording: whisper's initial_prompt, so context carries across the cut.
-        const prompt = typeof req.query.prompt === "string" ? req.query.prompt.slice(-MAX_PROMPT_CHARS) : "";
 
         try {
             const contentType = req.get("content-type") || "audio/webm";
             // OpenAI-compatible endpoint rather than the legacy /asr: every parameter goes in the
-            // form body. /asr only takes them in the query string, and whisper's access log
-            // printed every URL, so the previous segments' text (the prompt) ended up in clear in
-            // the container logs. chunking_strategy=auto turns on the same VAD filter as /asr's
-            // vad_filter=true (same defaults), which drops silence before decoding.
+            // form body. /asr takes them in the query string, and whisper's access log prints every
+            // URL, so nothing about the content may ever go there. chunking_strategy=auto turns on
+            // the same VAD filter as /asr's vad_filter=true (same defaults), which drops silence
+            // before decoding.
             const form = new FormData();
             form.append("file", new Blob([req.body], { type: contentType }), "recording.webm");
             form.append("model", "whisper-1"); // required by the API, the container serves one model
             form.append("response_format", "json");
             form.append("chunking_strategy", "auto");
             if (language !== AUTO_LANGUAGE) form.append("language", language);
-            if (prompt) form.append("prompt", prompt);
             const url = `${WHISPER_URL}/v1/audio/transcriptions`;
             const whisperRes = await fetch(url, {
                 method: "POST",
