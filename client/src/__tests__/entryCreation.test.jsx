@@ -13,15 +13,6 @@ vi.mock('../services/audioService', () => ({
   rememberSectionAudio: vi.fn(),
   unlockAudioElement: vi.fn(),
 }))
-// Segments are pushed by hand: `segment()` is a pause detected while recording.
-let segment
-vi.mock('../utils/speechSegmenter', () => ({
-  createSegmenter: (_stream, { onSegment }) => {
-    segment = () => onSegment(new Blob(['segment']))
-    return { stop: async () => {} }
-  },
-}))
-
 class FakeRecorder {
   static isTypeSupported() { return true }
   state = 'inactive'
@@ -55,10 +46,10 @@ const swipeNext = async () => {
   }, { timeout: 5000 })
 }
 const record = async () => {
-  segment = null
   fireEvent.click(screen.getByLabelText('Enregistrer un vocal'))
-  await waitFor(() => expect(segment).toBeTypeOf('function'))
+  await screen.findByLabelText("Arrêter l'enregistrement")
 }
+const stop = () => fireEvent.click(screen.getByLabelText("Arrêter l'enregistrement"))
 const savedText = (field) => save.mock.calls.map(([body]) => body[field]).filter((v) => v !== undefined).at(-1)
 const open = (entry = {}) => {
   handlers = { onFinish: vi.fn(), onClose: vi.fn(), onLateSave: vi.fn() }
@@ -71,7 +62,6 @@ beforeEach(() => {
   uploadSectionAudio.mockReset().mockResolvedValue()
   transcribeAudio.mockReset()
   window.MediaRecorder = FakeRecorder
-  window.AudioContext = class { close() { return Promise.resolve() } }
   Object.defineProperty(navigator, 'mediaDevices', {
     configurable: true,
     value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
@@ -79,16 +69,15 @@ beforeEach(() => {
 })
 
 describe('voice transcripts', () => {
-  it.each([['first card', 0], ['second card', 1]])('keeps every segment on the %s', async (_name, swipes) => {
-    transcribeAudio.mockResolvedValueOnce('one').mockResolvedValueOnce('two').mockResolvedValueOnce('three')
+  it.each([['first card', 0], ['second card', 1]])('types the transcript on the %s', async (_name, swipes) => {
+    transcribeAudio.mockResolvedValue('one two three')
     open()
     for (let i = 0; i < swipes; i += 1) await swipeNext()
     await record()
-    // One at a time, with nothing in between that re-renders the view.
-    for (const expected of ['one', 'one two', 'one two three']) {
-      act(() => segment())
-      await waitFor(() => expect(editor().textContent).toBe(expected))
-    }
+    expect(transcribeAudio).not.toHaveBeenCalled()
+    stop()
+    await waitFor(() => expect(editor().textContent).toBe('one two three'))
+    expect(transcribeAudio).toHaveBeenCalledTimes(1) // the whole take, in one call
   })
 
   it('puts a transcript that arrives after a swipe in the section it was recorded in', async () => {
@@ -96,7 +85,8 @@ describe('voice transcripts', () => {
     transcribeAudio.mockReturnValue(new Promise((resolve) => { answer = resolve }))
     open({ professional_recap: 'before' })
     await record()
-    act(() => segment())
+    stop()
+    await waitFor(() => expect(transcribeAudio).toHaveBeenCalled())
     await swipeNext()
     await act(async () => answer('a < b'))
     expect(editor().textContent).toBe('')
@@ -109,12 +99,12 @@ describe('voice transcripts', () => {
     transcribeAudio.mockReturnValue(new Promise((resolve) => { answer = resolve }))
     const view = open()
     await record()
-    act(() => segment())
-    view.unmount()
+    view.unmount() // still recording: the take is kept and transcribed
+    await waitFor(() => expect(transcribeAudio).toHaveBeenCalled())
     await act(async () => answer('late words'))
     await waitFor(() => expect(savedText('professional_recap')).toBe('late words'))
     await waitFor(() => expect(handlers.onLateSave).toHaveBeenCalled())
-    expect(uploadSectionAudio).toHaveBeenCalledTimes(1) // the unfinished take is kept too
+    expect(uploadSectionAudio).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the whole text when the card goes away while it is being revealed', async () => {
@@ -122,7 +112,7 @@ describe('voice transcripts', () => {
     transcribeAudio.mockResolvedValue(long)
     const view = open()
     await record()
-    act(() => segment())
+    stop()
     await waitFor(() => expect(editor().textContent.length).toBeGreaterThan(0))
     expect(editor().textContent.length).toBeLessThan(long.length)
     view.unmount()
@@ -184,7 +174,7 @@ describe('leaving the editor', () => {
     uploadSectionAudio.mockRejectedValue(new Error('offline'))
     open()
     await record()
-    fireEvent.click(screen.getByLabelText("Arrêter l'enregistrement"))
+    stop()
     await screen.findByRole('alert')
   })
 })

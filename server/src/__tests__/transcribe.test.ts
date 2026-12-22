@@ -179,32 +179,12 @@ describe('POST /api/transcribe', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it('forwards the previous text of the same recording as the prompt, in the body only', async () => {
+    it('keeps every parameter out of the URL, which whisper logs', async () => {
         const fetchMock = mockWhisper(okWhisper('ok'));
 
-        await request(app)
-            .post(`/api/transcribe?prompt=${encodeURIComponent("J'ai parlé de l'été")}`)
-            .set('Content-Type', 'audio/webm')
-            .send(AUDIO);
+        await request(app).post('/api/transcribe?language=fr').set('Content-Type', 'audio/webm').send(AUDIO);
 
-        const [url, init] = fetchMock.mock.calls[0];
-        expect(init.body.get('prompt')).toBe("J'ai parlé de l'été");
-        // Whisper's access log prints the URL: the transcript must never be in it.
-        expect(url).not.toContain('?');
-    });
-
-    it('sends no prompt for a first segment, and caps a long one', async () => {
-        const fetchMock = mockWhisper(okWhisper('ok'));
-
-        await request(app).post('/api/transcribe').set('Content-Type', 'audio/webm').send(AUDIO);
-        expect(fetchMock.mock.calls[0][1].body.has('prompt')).toBe(false);
-
-        await request(app)
-            .post(`/api/transcribe?prompt=${'a'.repeat(2000)}`)
-            .set('Content-Type', 'audio/webm')
-            .send(AUDIO);
-        const forwarded = fetchMock.mock.calls[1][1].body.get('prompt');
-        expect(forwarded).toHaveLength(500);
+        expect(fetchMock.mock.calls[0][0]).not.toContain('?');
     });
 
     it('rate-limits a user hammering the CPU-bound endpoint', async () => {
@@ -215,7 +195,7 @@ describe('POST /api/transcribe', () => {
             .set('Content-Type', 'audio/webm')
             .send(AUDIO);
 
-        for (let i = 0; i < 30; i++) {
+        for (let i = 0; i < 10; i++) {
             expect((await send()).status).toBe(200);
         }
         expect((await send()).status).toBe(429);
