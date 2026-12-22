@@ -3,6 +3,7 @@ import { Mic, Square, Loader2, Play, Pause, RotateCcw } from 'lucide-react';
 import { transcribeAudio } from '../services/transcriptionService';
 import { getTranscriptionLanguage } from '../utils/transcriptionLanguage';
 import { lensTrack } from '../openlens';
+import { trackWork } from '../utils/pendingWork';
 import { unlockAudioElement } from '../services/audioService';
 
 // Recording is capped at 60s client-side to keep audio payloads small
@@ -120,7 +121,7 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
         if (event.data.size > 0) chunksRef.current.push(event.data);
       };
 
-      recorder.onstop = async () => {
+      const handleStop = async () => {
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
         releaseResources();
 
@@ -156,6 +157,8 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
           }
         }
       };
+
+      recorder.onstop = () => { trackWork(handleStop()); };
 
       recorder.start();
       setStatus('recording');

@@ -8,6 +8,7 @@ import './index.css'
 import { AuthProvider } from './contexts/AuthContext'
 import { initOpenLens } from './openlens'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
+import UpdateBanner from './components/UpdateBanner.jsx'
 
 initOpenLens()
 
@@ -41,6 +42,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         <AuthProvider>
           <App />
         </AuthProvider>
+        <UpdateBanner />
       </BrowserRouter>
     </ErrorBoundary>
   </React.StrictMode>,
