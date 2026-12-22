@@ -1,6 +1,7 @@
 import { readTimeline, writeTimeline } from '../utils/entryCache';
 import { getLocalDateStr } from '../utils/date';
 import { API_BASE_URL } from '../lib/apiUrl';
+import { trackWork } from '../utils/pendingWork';
 
 const API_URL = `${API_BASE_URL}/api`;
 
@@ -111,6 +112,7 @@ export const entryService = {
         })
     });
     savesInFlight.add(request);
+    trackWork(request);
     const data = await request.finally(() => savesInFlight.delete(request));
 
     const entry = toClientEntry(data);

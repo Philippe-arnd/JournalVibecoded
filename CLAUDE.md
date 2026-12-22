@@ -303,6 +303,14 @@ Entry creation uses optimistic auto-save:
 - Uses `entryService.saveEntry()` with upsert logic
 - No explicit "Save" button needed
 
+### New version banner
+
+`components/UpdateBanner.jsx` offers to reload when a new client is online (installed apps stay open
+for days). It compares the hashed entry script of the page with the one in the current `index.html`,
+when the app comes back to the front (once a minute at most) and every 30 min. It never reloads on
+its own, is hidden on `/create`, and waits for `utils/pendingWork.js` before reloading: wrap in
+`trackWork()` any request that must not be cut by it.
+
 ### RLS (Row-Level Security) Policy
 
 All user data is protected by RLS:
