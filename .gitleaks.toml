@@ -17,6 +17,8 @@ paths = [
   '''.*README\.md$''',
   '''.*CLAUDE\.md$''',
   '''.env.example$''',
+  # Removed from the tree, still in history (the weekly run scans all of it)
+  '''_bmad-output/.*''',
   '''docs/archive/.*''',
   '''docs/.*''',
 
