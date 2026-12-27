@@ -1,0 +1,139 @@
+name: CI
+
+# Everything a pull request must pass, in one workflow. `gate` is the single
+# verdict auto-merge waits for. Drafts run too: a skipped check would count as
+# passed for branch protection.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validation:
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-pr-validation.yml@v1
+    with:
+      node-version: '24.13.1'
+      install-command: >-
+        npm ci &&
+        npm ci --prefix client &&
+        npm ci --prefix server
+      cache-dependency-path: package-lock.json
+      lint-command: npm run lint:client && npm run test:client && npm run test:infra
+      build-command: npm run build --prefix client && npm run build --prefix server
+      test-command: cd server && npx vitest run --coverage --coverage.reporter=json-summary --coverage.reporter=text
+      coverage-dir: server/coverage
+      test-env: |
+        BETTER_AUTH_SECRET=test-secret-key-for-ci-minimum-32-characters
+        BETTER_AUTH_URL=http://localhost:3000
+        RESEND_API_KEY=re_test_key_for_ci
+        NODE_ENV=test
+      postgres-db: journal_test
+      postgres-admin-password: test_password
+      app-user: app_user
+      app-password: app_password
+      # push first, then migrate: exercises the path production takes (existing tables,
+      # baseline recorded as applied). Docker Validation boots on an empty database.
+      # Fails when schema.ts changed without a committed migration (generate writes a new file),
+      # then takes the path production takes: a pushed schema, the baseline recorded, migrate.
+      db-migration-command: 'cd server && npx drizzle-kit generate && git diff --exit-code --stat -- drizzle && test -z "$(git ls-files --others --exclude-standard drizzle)" && npx drizzle-kit push --force && npx tsx src/scripts/migrate.ts'
+      db-rls-setup-command: npm run --prefix server db:rls
+      rls-test-command: npm run --prefix server test:rls
+
+  security-performance:
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-security-performance.yml@v1
+    with:
+      node-version: '24.13.1'
+      cache-dependency-path: client/package-lock.json
+      semgrep-extra-config: .semgrep.yml
+      run-bundle-analysis: true
+      install-command: npm ci --prefix client --prefer-offline --no-audit
+      build-command: npm run build --prefix client
+      bundle-client-dir: client
+      bundle-js-baseline-kb: 543
+      bundle-css-baseline-kb: 43
+      bundle-warn-threshold-pct: 10
+
+  dependency-review:
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-dependency-review.yml@v1
+    with:
+      fail-on-severity: high
+      warn-only: false
+      show-openssf-scorecard: true
+
+  # A job-level filter rather than `paths:`, which only filters whole workflows.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      docker: ${{ steps.files.outputs.docker }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+          pattern='^([^/]*/)?Dockerfile$|^docker-compose[^/]*\.yml$|^\.dockerignore$|^[^/]*\.Dockerfile$|^\.github/workflows/ci\.yml$'
+          if grep -qE "$pattern" <<< "$files"; then docker=true; else docker=false; fi
+          echo "docker=$docker" >> "$GITHUB_OUTPUT"
+
+  docker-build:
+    name: Build & Test Docker Images
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
+    permissions:
+      contents: read
+      security-events: write
+      actions: write
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-docker-validation.yml@v1
+    with:
+      use-compose: true
+      compose-env-content: |
+        COMPOSE_FILE=docker-compose.yml:docker-compose.app.yml
+        DATABASE_URL=postgresql://app_user:app_password@db:5432/journal
+        DATABASE_ADMIN_URL=postgresql://postgres:password@db:5432/journal
+        BETTER_AUTH_SECRET=test-secret-key-docker-ci-minimum-32-characters
+        BETTER_AUTH_URL=http://localhost:3000
+        CLIENT_URL=http://localhost:5173
+        RESEND_API_KEY=re_test_key
+        EMAIL_FROM=noreply@example.com
+        TEST_USER_EMAIL=test@example.com
+        TEST_USER_PWD=test-password-for-ci
+        VITE_API_URL=http://localhost:3000/api
+        VITE_ENCRYPTION_KEY=test-secret-key-vite-encryption-32c
+        ENTRY_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      compose-services-to-build: 'server client'
+      compose-health-service: server
+      compose-health-port: 3000
+      health-endpoint: /health
+      run-trivy-scan: false
+
+  gate:
+    needs: [validation, security-performance, dependency-review, changes, docker-build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Philippe-arnd/reusable-workflow-vibecoded/.github/actions/gate@v1
+        with:
+          needs: ${{ toJSON(needs) }}

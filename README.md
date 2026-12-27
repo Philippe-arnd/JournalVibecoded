@@ -1,8 +1,7 @@
 # <img src="client/public/favicon.svg" width="40" height="40" alt="Journal Logo" style="vertical-align: bottom;" /> Journal App (Vibe Coding Project)
 
-[![PR Validation](https://github.com/Philippe-arnd/JournalVibecoded/actions/workflows/pr-validation.yml/badge.svg)](https://github.com/Philippe-arnd/JournalVibecoded/actions/workflows/pr-validation.yml)
+[![CI](https://github.com/Philippe-arnd/JournalVibecoded/actions/workflows/ci.yml/badge.svg)](https://github.com/Philippe-arnd/JournalVibecoded/actions/workflows/ci.yml)
 [![Docker Validation](https://img.shields.io/github/actions/workflow/status/Philippe-arnd/JournalVibecoded/weekly-full-pipeline.yml?job=%F0%9F%90%B3+Docker+Validation&label=Docker+Validation)](https://github.com/Philippe-arnd/JournalVibecoded/actions/workflows/weekly-full-pipeline.yml)
-[![Dependency Review](https://github.com/Philippe-arnd/JournalVibecoded/actions/workflows/dependency-review.yml/badge.svg)](https://github.com/Philippe-arnd/JournalVibecoded/actions/workflows/dependency-review.yml)
 [![Latest Release](https://img.shields.io/github/v/tag/Philippe-arnd/JournalVibecoded?label=release&color=blue)](https://github.com/Philippe-arnd/JournalVibecoded/releases)
 
 A personal journaling PWA that makes daily reflection an easy habit: a guided 4-section flow (Professional, Personal, Learning, Gratitude), voice dictation transcribed by a self-hosted whisper, and entries encrypted at rest on the server. Live at [journal.philapps.com](https://journal.philapps.com).

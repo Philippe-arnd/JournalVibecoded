@@ -8,7 +8,7 @@ on:
 jobs:
   pr-validation:
     name: ✅ PR Validation
-    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-pr-validation.yml@main
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-pr-validation.yml@v1
     with:
       node-version: '24.13.1'
       install-command: >-
@@ -39,7 +39,7 @@ jobs:
 
   security-performance:
     name: 🔒🚀 Security & Performance
-    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-security-performance.yml@main
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-security-performance.yml@v1
     with:
       node-version: '24.13.1'
       cache-dependency-path: client/package-lock.json
@@ -58,7 +58,7 @@ jobs:
 
   docker-validation:
     name: 🐳 Docker Validation
-    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-docker-validation.yml@main
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-docker-validation.yml@v1
     with:
       use-compose: true
       compose-env-content: |
