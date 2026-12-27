@@ -1,30 +1,27 @@
 name: 🔒🚀 Security & Performance
 
+# Pull requests are covered by ci.yml; this one scans what lands on main.
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
 concurrency:
-  group: security-${{ github.event.pull_request.number || github.sha }}
+  group: security-${{ github.sha }}
   cancel-in-progress: true
 
 permissions:
   contents: read
-  pull-requests: write
+  pull-requests: write # the called workflow asks for it
   security-events: write
 
 jobs:
   security-performance:
-    if: github.event_name == 'push' || github.event.pull_request.draft == false
-    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-security-performance.yml@main
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-security-performance.yml@v1
     with:
       node-version: '24.13.1'
       cache-dependency-path: client/package-lock.json
       semgrep-extra-config: .semgrep.yml
-      run-bundle-analysis: ${{ github.event_name == 'pull_request' }}
+      run-bundle-analysis: false
       install-command: npm ci --prefix client --prefer-offline --no-audit
       build-command: npm run build --prefix client
       bundle-client-dir: client

@@ -2,11 +2,7 @@ name: 🤖 Auto-Merge PR
 
 on:
   workflow_run:
-    workflows:
-      - "✅ PR Validation"
-      - "🔒🚀 Security & Performance"
-      - "🔒 Dependency Review"
-      - "🐳 Docker Validation"
+    workflows: ["CI"]
     types:
       - completed
 
@@ -22,19 +18,11 @@ concurrency:
 
 jobs:
   auto-merge:
-    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-auto-merge.yml@main
+    # Never for a fork's PR: its branch name is not ours, and this job holds a write token.
+    if: github.event.workflow_run.head_repository.full_name == github.repository
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-auto-merge.yml@v1
     with:
-      required-checks: |
-        validation / ✅ Quick Checks
-        validation / 🧪 Vitest Tests
-        validation / 🔒 RLS Tests
-        security-performance / 🔑 Secret Detection
-        security-performance / 🛡️ Security Scan
-        dependency-review / 🔎 Review Dependencies for Vulnerabilities
-      conditional-checks: |
-        security-performance / 📦 Bundle Size
-        Build & Test Docker Images / 🐳 Build & Validate Docker Image
-        Build & Test Docker Images / 🛢️ DB Upgrade Check
+      required-checks: gate
       merge-method: squash
       base-branch: main
       block-label: ''
