@@ -94,43 +94,30 @@ jobs:
         run: |
           set -euo pipefail
           files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
-          pattern='^([^/]*/)?Dockerfile$|^docker-compose[^/]*\.yml$|^\.dockerignore$|^[^/]*\.Dockerfile$|^\.github/workflows/ci\.yml$'
+          pattern='(^|/)Dockerfile$|(^|/)\.dockerignore$|^docker-compose[^/]*\.yml$|^\.env\.example$|^scripts/|^client/nginx\.conf$|^server/(package-lock\.json$|drizzle/|src/scripts/)|^\.github/workflows/ci\.yml$'
           if grep -qE "$pattern" <<< "$files"; then docker=true; else docker=false; fi
           echo "docker=$docker" >> "$GITHUB_OUTPUT"
 
-  docker-build:
-    name: Build & Test Docker Images
+  # docs/self-hosting.md on a clean clone: builds both images, installs, moves a journal, restores a
+  # backup. No Resend, Whisper or Coolify.
+  self-host:
+    name: Self-hosting from a clean clone
     needs: changes
     if: needs.changes.outputs.docker == 'true'
-    permissions:
-      contents: read
-      security-events: write
-      actions: write
-    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-docker-validation.yml@v1
-    with:
-      use-compose: true
-      compose-env-content: |
-        COMPOSE_FILE=docker-compose.yml:docker-compose.app.yml
-        DATABASE_URL=postgresql://app_user:app_password@db:5432/journal
-        DATABASE_ADMIN_URL=postgresql://postgres:password@db:5432/journal
-        BETTER_AUTH_SECRET=test-secret-key-docker-ci-minimum-32-characters
-        BETTER_AUTH_URL=http://localhost:3000
-        CLIENT_URL=http://localhost:5173
-        RESEND_API_KEY=re_test_key
-        EMAIL_FROM=noreply@example.com
-        TEST_USER_EMAIL=test@example.com
-        TEST_USER_PWD=test-password-for-ci
-        VITE_API_URL=http://localhost:3000/api
-        VITE_ENCRYPTION_KEY=test-secret-key-vite-encryption-32c
-        ENTRY_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      compose-services-to-build: 'server client'
-      compose-health-service: server
-      compose-health-port: 3000
-      health-endpoint: /health
-      run-trivy-scan: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.13.1'
+      - run: npm ci
+      - run: bash scripts/self-host-check.sh
+      - if: failure()
+        run: docker compose ps -a; docker compose logs --tail=100
 
   gate:
-    needs: [validation, security-performance, dependency-review, changes, docker-build]
+    needs: [validation, security-performance, dependency-review, changes, self-host]
     if: always()
     runs-on: ubuntu-latest
     steps:

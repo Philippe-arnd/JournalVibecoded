@@ -12,12 +12,40 @@ A personal journaling PWA that makes daily reflection an easy habit: a guided 4-
 -   **Voice dictation**: the text appears a few seconds after you stop; the recording is kept with the entry and downloaded only when played.
 -   **Private**: transcription runs on our own server (no third-party AI); text and audio are encrypted at rest (AES-256-GCM) with a key the server holds, which protects a stolen copy and is not end-to-end encryption; usage statistics are anonymous, without cookies, and never include content.
 -   **Timeline, calendar and streaks**, with an encrypted local cache so the timeline shows at once.
--   **Yours to take away**: export the whole journal, recordings included, as a ZIP readable without the app, and import it into any instance ([format](docs/journal-archive.md)).
+-   **Yours to take away**: export the whole journal, recordings included, as a ZIP readable without the app, and import it into any instance ([format](docs/journal-archive.md)). Delete your account and all its data from the settings.
 -   **Installable PWA** with an offline app shell.
+
+## 🚫 What it does not do
+
+-   **No AI coach.** The "Insights" are a fixed library of short texts. Nothing you write is analysed.
+-   **No end-to-end encryption.** The server holds the key, and needs the audio to transcribe it.
+-   **No sharing, no offline writing, no reminders.**
+
+## 🤝 What the maintainer commits to
+
+-   One person maintains this in their free time: help is given when possible, without a guaranteed delay.
+-   Flaws that expose people's data come before everything else ([how to report one](SECURITY.md)).
+-   On [journal.philapps.com](https://journal.philapps.com), nobody uses the encryption key to read what people write. Its [privacy page](https://journal.philapps.com/privacy) says what is stored.
+-   You can always leave with everything, and run the app yourself.
+
+## 🏠 Host your own
+
+```bash
+git clone https://github.com/Philippe-arnd/JournalVibecoded.git journal && cd journal
+sh scripts/setup.sh
+docker compose up -d --build     # http://localhost:8080
+```
+
+No outside account is needed: email and dictation are optional. [The guide](docs/self-hosting.md) covers accounts, HTTPS, backups, restore and upgrades; CI follows it on a clean clone.
+
+## 🛠 Change it
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to run, test and propose a change.
 
 ## 📚 Docs
 
 -   [`CLAUDE.md`](CLAUDE.md): architecture, deployment (Coolify, zero-downtime rules), encryption, backups. The reference for contributors and agents.
+-   [`docs/self-hosting.md`](docs/self-hosting.md): install, back up, restore, upgrade.
 -   [`docs/journal-archive.md`](docs/journal-archive.md): the export format, for people and programs that want to read it.
 -   [`docs/`](docs/): incident notes and progress log; [`docs/archive/bmad-output/`](docs/archive/bmad-output/) holds the original B-MAD planning documents (January 2026, no longer up to date).
 
@@ -25,76 +53,10 @@ A personal journaling PWA that makes daily reflection an easy habit: a guided 4-
 
 -   **Frontend**: React 19, Vite, Tailwind CSS 4.0, Framer Motion
 -   **Backend**: Node.js (Express), Better Auth, Drizzle ORM
--   **Database**: PostgreSQL 17
+-   **Database**: PostgreSQL 19
 -   **Speech-to-text**: self-hosted whisper (faster-whisper, CPU)
 -   **Tools**: Docker, Vitest, VS Code
 
-## 🛠 Setup
+## 📄 License
 
-
-
-To run the application locally:
-
-
-
-1.  Clone the repo.
-
-2.  Install root dependencies:
-
-    ```bash
-
-    npm install
-
-    ```
-
-3.  Configure your `.env` file (see `.env.example`). **Important**: Use two database variables:
-
-    -   `DATABASE_URL`: For the restricted application user (subject to RLS).
-
-    -   `DATABASE_ADMIN_URL`: For the superuser (migrations and admin tasks).
-
-4.  Create a `docker-compose.override.yml` for local port mapping:
-
-    ```yaml
-
-    services:
-
-      server:
-
-        ports: ["3000:3000"]
-
-      client:
-
-        ports: ["5173:80"]
-
-    ```
-
-5.  Launch the environment:
-
-    ```bash
-
-    docker-compose up -d --build
-
-    ```
-
-6.  Apply RLS policies and migrations:
-
-    ```bash
-
-    npm run --prefix server db:migrate
-
-    npm run --prefix server db:rls
-
-    ```
-
-7.  Run tests:
-
-    ```bash
-
-    npm run test:all
-
-    ```
-
-
-
-Access the app at [http://localhost:5173](http://localhost:5173).
+[GNU AGPL-3.0](LICENSE). You can run, change and share it. If you offer a changed version over a network, you must offer its source too: set `VITE_SOURCE_URL` so that the links in the app point to it. Releases before 2026-12-29 were published under the MIT licence and stay available under it.

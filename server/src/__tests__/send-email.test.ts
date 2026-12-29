@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'fs';
 
 const { mockResendSend } = vi.hoisted(() => ({
-    mockResendSend: vi.fn().mockResolvedValue({ id: 'test-id' })
+    mockResendSend: vi.fn().mockResolvedValue({ data: { id: 'test-id' }, error: null })
 }));
 
 vi.mock('resend', () => {
@@ -26,7 +26,7 @@ import { sendEmail } from '../utils/send-email';
 describe('sendEmail utility', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mockResendSend.mockResolvedValue({ id: 'test-id' });
+        mockResendSend.mockResolvedValue({ data: { id: 'test-id' }, error: null });
     });
 
     it('should read template and send email with replacements', async () => {
@@ -58,5 +58,11 @@ describe('sendEmail utility', () => {
             templateName: 'test.html',
             data: {}
         })).rejects.toThrow('Resend Error');
+    });
+
+    it('should throw when Resend refuses the email', async () => {
+        (fs.readFileSync as any).mockReturnValue('Template');
+        mockResendSend.mockResolvedValue({ data: null, error: { message: 'Domain not verified' } });
+        await expect(sendEmail({ to: 'a@example.com', subject: 'S', templateName: 'test.html', data: {} })).rejects.toThrow('Domain not verified');
     });
 });

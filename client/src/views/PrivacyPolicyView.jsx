@@ -1,10 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Shield } from 'lucide-react';
 import { analyticsConfigured } from '../openlens';
-import { SOURCE_URL } from '../source';
-
-// Facts about hosting and commitments hold for the maintainer's own instance only.
-const HOSTED = 'journal.philapps.com';
+import { SOURCE_URL, isHostedByMaintainer } from '../source';
 
 function Section({ title, children }) {
   return (
@@ -24,7 +21,8 @@ const External = ({ href, children }) => (
 // What the app really does, in plain words. Keep it in step with openlens.js (browser and server),
 // auth.ts, entryCrypto.ts, transcribe.ts and the backup schedule.
 export default function PrivacyPolicyView({ hostname = window.location.hostname, analytics = analyticsConfigured }) {
-  const hosted = hostname === HOSTED;
+  // Facts about hosting and commitments hold for the maintainer's own instance only.
+  const hosted = isHostedByMaintainer(hostname);
   return (
     <div className="min-h-screen bg-journal-50 text-journal-900 font-sans p-6 md:p-12">
       <div className="max-w-3xl mx-auto bg-white p-8 md:p-16 rounded-2xl shadow-sm border border-journal-200">
@@ -127,7 +125,11 @@ export default function PrivacyPolicyView({ hostname = window.location.hostname,
               </li>
               <li><Strong>Check for yourself:</Strong> the <External href={SOURCE_URL}>source code</External> is public.</li>
               <li>
-                <Strong>Delete your account, or ask a question:</Strong>{' '}
+                <Strong>Delete your account:</Strong> Settings, Your data, Delete my account. Everything goes at once,
+                except the copies in backups described above.
+              </li>
+              <li>
+                <Strong>Ask a question:</Strong>{' '}
                 {hosted
                   ? <>open an <External href={`${SOURCE_URL}/issues`}>issue</External>. It is public: leave out personal details.</>
                   : 'contact the person who hosts this instance.'}

@@ -15,9 +15,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ├── client/              # React 19 frontend (Vite + Tailwind)
 ├── server/              # Node.js backend (Express + Better Auth + Drizzle ORM)
 ├── scripts/             # Infrastructure validation (Deployment scripts)
-├── docs/                # Incident notes, progress log, archived B-MAD planning docs
+├── docs/                # Self-hosting guide, archive format, incident notes, archived B-MAD planning docs
 ├── docker-compose.yml   # Infrastructure: whisper (Coolify compose app)
-├── docker-compose.app.yml # Postgres + API + client for local runs and CI (Coolify resources in prod)
+├── docker-compose.app.yml # Postgres + API + client: self-hosting, local runs and CI (Coolify resources in prod)
 └── package.json         # Root workspace configuration
 ```
 
@@ -51,38 +51,23 @@ npm test                     # Run Vitest test suite
 npm run db:migrate           # Apply the versioned migrations (server/drizzle), as the container does at boot
 npm run db:rls               # Apply Row-Level Security policies to database
 npm run db:generate          # After editing schema.ts: write the next migration in server/drizzle (commit it)
-npm run seed:user            # Create test user in database
+npm run user -- create <email>  # Create an account without email, prints its password (or reset-password)
+npm run db:check-backup      # Check a restored backup (run by scripts/check-backup.sh)
 npm run test:rls             # Test RLS policies
 ```
 
 ### Docker
 ```bash
-docker-compose up -d --build     # Start full stack (COMPOSE_FILE in .env adds docker-compose.app.yml)
-docker-compose down              # Stop all services
-docker-compose logs -f           # View logs from all services
+sh scripts/setup.sh              # Write .env with fresh secrets (never overwrites one)
+docker compose up -d --build     # The whole app on http://localhost:8080 (docker-compose.app.yml)
+docker compose down              # Stop all services
+bash scripts/self-host-check.sh  # What CI runs: docs/self-hosting.md on a clean clone
+sh scripts/check-backup.sh <f>   # Restore a dump into a throwaway database and check it
 ```
 
 ## Setup Instructions
 
-1. **Install dependencies**: `npm install` (installs client, server, and root deps)
-
-2. **Configure environment variables**: create `.env` in the root directory, starting from `.env.example` (`cp .env.example .env`); it lists every variable, including
-   `ENTRY_ENCRYPTION_KEY` (`openssl rand -base64 32`) and `COMPOSE_FILE`.
-
-3. **Start Docker environment**: `docker-compose up -d --build`
-   - PostgreSQL runs on localhost:5432
-   - Server runs on localhost:3000
-   - Client dev server runs on localhost:5173
-
-4. **Apply database migrations and RLS**:
-   ```bash
-   npm run --prefix server db:migrate
-   npm run --prefix server db:rls
-   ```
-
-5. **Seed test data** (optional): `npm run --prefix server seed:user`
-
-6. **Access the app**: Visit http://localhost:5173
+Hot-reload development: [CONTRIBUTING.md](CONTRIBUTING.md). Running the app: [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Architecture
 
@@ -118,6 +103,8 @@ docker-compose logs -f           # View logs from all services
 - `entry_audio` - Voice notes, one row per (user, day, section)
 - `milestones` - Not used by the app today, but exported and imported
 - `user`, `session`, `account`, `verification` - Better Auth
+
+**Account deletion** (`account/deleteAccountData.ts`, better-auth's `/delete-user`, password always required): one transaction over every table of `schema.ts` with a `userId` column. A user-owned table must therefore have one; `account.test.ts` fails when a table referencing `user` keeps rows. An access token must never be able to call it.
 
 **Critical Fields on entries:**
 - `entry_date` (DATE) - ISO format `YYYY-MM-DD`, defaults to TODAY()
@@ -362,8 +349,8 @@ npm run --prefix server test:rls  # Test Row-Level Security policies
 ```
 
 **Infrastructure Validation** (`scripts/validate-deployment.ts`):
-- Verifies the compose files have no fixed host ports and `docker-compose.yml` holds no app service
-- Checks that `docker-compose.override.yml` exists and is git-ignored
+- Verifies the compose files open no port to other machines and `docker-compose.yml` holds no app service
+- Checks that `docker-compose.override.yml` is git-ignored
 - Validates Service Worker correctly bypasses `/api` routes
 - Ensures `.env.example` keys are consistent
 
@@ -514,7 +501,7 @@ VITE_API_URL=http://localhost:3000/api
 - **Database**: Drizzle ORM with PostgreSQL driver
 - **Auth**: Better Auth (self-hosted, not Supabase in current version)
 - **Encryption**: server-side AES-256-GCM at rest (see *Encryption at rest*)
-- **Email**: Resend for verification and password resets
+- **Email**: SMTP when `SMTP_HOST` is set, else the Resend API (production). With neither, sign-up is refused and accounts are made with `src/scripts/user.ts`
 
 ## Deployment
 
@@ -654,6 +641,15 @@ dump is a few MB (4.8 MB on 2026-12-19, 86 entries with audio).
 
 Dump as `postgres`: `app_user` is subject to RLS, so a dump made with it is empty.
 
+**Check that a backup restores**, monthly and before a Postgres major: download the dump from Scaleway to a machine
+with Docker and this repository, then `sh scripts/check-backup.sh <file>`, typing `ENTRY_ENCRYPTION_KEY` from the copy
+kept outside the server (and `LEGACY_ENCRYPTION_KEY=... ` in front while it reports old formats). Never in GitHub
+Actions: the repository is public, CI only runs it on fake data. Real restores done:
+
+| Date | Source | Duration | Result |
+|------|--------|----------|--------|
+| none yet | | | |
+
 Restore: create the `app_user` role first (the dumps carry grants to it), then
 `pg_restore -U postgres -d journal --clean --if-exists <file>.dmp` into the resource (Coolify's
 "Import backup" does the same). Entry text and audio are encrypted inside the dump; a restore
@@ -700,6 +696,5 @@ applied. Hence the versioned migrations (`src/scripts/migrate.ts`, since 2026-12
 - **Production is automatic**: Merging to main automatically deploys; always test thoroughly before pushing
 - **Never modify docker-compose.yml port mappings**: Port mappings break Coolify routing. Use `docker-compose.override.yml` for local development only
 - **Origin consistency matters**: Use `http://localhost:5173` to avoid Better Auth cookie/origin issues
-- **Seeding is automatic**: The `seed:user` script runs on container start, recreating the test user for consistent credentials
 - **Renovate runs npm `<12`** (`constraints` in `renovate.json`): npm 12 refuses registry tarballs with `bundleDependencies` (`@tailwindcss/oxide-wasm32-wasi`) in `--package-lock-only`, so Tailwind lockfile updates fail with `EALLOWREMOTE` (npm/cli#9800). Remove it once npm/cli#9819 ships; never use `allow-remote=all`.
 - **`.trivyignore` is empty on purpose** (2026-12-19): add an entry only for a finding checked to be unexploitable, with the reason.

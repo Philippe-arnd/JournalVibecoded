@@ -7,6 +7,7 @@ const ERROR_BY_STATUS = {
   401: "Session expirée, reconnecte-toi pour transcrire. L'audio a été conservé.",
   413: "Enregistrement trop volumineux pour être transcrit. L'audio a été conservé.",
   429: "Trop de transcriptions demandées, réessaie dans une minute. L'audio a été conservé.",
+  501: "La dictée n'est pas installée sur ce serveur. L'audio a été conservé.",
   504: "La transcription a pris trop de temps. L'audio a été conservé.",
 };
 

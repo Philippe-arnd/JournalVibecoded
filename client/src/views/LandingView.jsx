@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, Sparkles, Feather, Lock, Layout, Code2, Calendar, ChevronDown, Mic, Smartphone, Lightbulb, ShieldCheck, Flame, Settings, List, Plus, Play } from 'lucide-react';
 import Logo from '../components/Logo';
-import { SOURCE_URL } from '../source';
+import { SOURCE_URL, isHostedByMaintainer } from '../source';
 
 // Animation Variants
 const fadeInUp = {
@@ -250,9 +250,9 @@ export default function LandingView() {
            <div className="grid sm:grid-cols-2 gap-6 text-left">
               <PrivacyPoint title="Self-hosted" desc="The app, the database, and the speech-to-text engine all run on our own server." />
               <PrivacyPoint title="No AI training, no resale" desc="Your entries and recordings are never sent to an AI provider and never sold." />
-              <PrivacyPoint title="Encrypted where it's stored" desc="A stolen copy of the database or of a backup cannot be read. The maintainer commits never to use the key to read your journal." />
+              <PrivacyPoint title="Encrypted where it's stored" desc={`A stolen copy of the database or of a backup cannot be read.${isHostedByMaintainer() ? ' The maintainer commits never to use the key to read your journal.' : ''}`} />
               <PrivacyPoint title="Anonymous statistics" desc="No cookie, no screen recording, no account id. They tell which features are useful, never who uses them." />
-              <PrivacyPoint title="Yours to take away" desc="Export your whole journal, recordings included, as files you can open without the app. Import them here or on another server." />
+              <PrivacyPoint title="Yours to take away" desc="Export your whole journal, recordings included, as files you can open without the app. Import them here or on another server. Delete your account whenever you like." />
               <PrivacyPoint title="Open source" desc="Every line of the app is on GitHub, so you can check all of the above." />
            </div>
         </div>

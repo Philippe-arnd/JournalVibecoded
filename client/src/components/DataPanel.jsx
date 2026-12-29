@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react';
-import { Download, Loader2, Upload } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Download, Loader2, Trash2, Upload } from 'lucide-react';
+import PasswordInput from './PasswordInput';
+import { useAuth } from '../contexts/AuthContext';
 import { exportJournal, importArchive, openArchive } from '../services/archiveService';
 import { trackWork } from '../utils/pendingWork';
 import { lensTrack } from '../openlens';
@@ -12,12 +15,15 @@ const BUTTON = 'w-full min-h-11 p-3 rounded-lg text-sm font-medium transition-co
 const SOFT = `${BUTTON} bg-journal-50 hover:bg-journal-100 text-journal-900`;
 const DARK = `${BUTTON} bg-journal-900 hover:bg-black text-white`;
 
-// "Your data", in the settings: take the whole journal out as one file, or bring one back.
+// "Your data", in the settings: take the whole journal out as one file, bring one back, or leave.
 export default function DataPanel({ onImported }) {
   const fileInput = useRef(null);
   const [busy, setBusy] = useState(''); // what is going on, or ''
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
+  const { deleteAccount } = useAuth();
+  const [leaving, setLeaving] = useState(false);
+  const [password, setPassword] = useState('');
   const [archive, setArchive] = useState(null); // opened and checked, waiting for a yes
 
   const run = async (label, action) => {
@@ -61,6 +67,16 @@ export default function DataPanel({ onImported }) {
       onImported();
     }
   });
+
+  const leave = (e) => {
+    e.preventDefault();
+    run('Deleting your account…', async () => {
+      const { error: refused } = await deleteAccount(password);
+      if (refused) throw new Error(refused.message || 'Your account could not be deleted. Try again.');
+      lensTrack('account_deleted');
+      window.location.assign('/'); // nothing of the journal stays in memory
+    });
+  };
 
   return (
     <div className="space-y-6">
@@ -115,6 +131,32 @@ export default function DataPanel({ onImported }) {
               {archive.days.length > 0 ? 'Cancel' : 'Close'}
             </button>
           </div>
+        )}
+      </section>
+
+      <section className="space-y-3 pt-6 border-t border-journal-50">
+        <h3 className="font-medium text-journal-900">Delete my account</h3>
+        {!leaving ? (
+          <button type="button" onClick={() => setLeaving(true)} disabled={!!busy} className={`${BUTTON} text-red-600 hover:bg-red-50`}>
+            <Trash2 size={16} /> Delete my account…
+          </button>
+        ) : (
+          <form onSubmit={leave} className="space-y-3">
+            <p className="text-sm text-journal-800 leading-relaxed">
+              Your entries, recordings and account are deleted at once, for good.
+              <strong className="font-medium text-journal-900"> Export your journal first</strong> if you want to keep it.
+            </p>
+            <p className="text-sm text-journal-800 leading-relaxed">
+              Encrypted copies stay in existing backups until those are removed: see <Link to="/privacy" className="underline">Privacy</Link>.
+            </p>
+            <PasswordInput label="Your password" value={password} onChange={setPassword} autoComplete="current-password" />
+            <button type="submit" disabled={!!busy || !password} data-feature="delete-account" className={`${BUTTON} bg-red-600 hover:bg-red-700 text-white`}>
+              <Trash2 size={16} /> Delete everything
+            </button>
+            <button type="button" onClick={() => { setLeaving(false); setPassword(''); }} disabled={!!busy} className={`${BUTTON} text-journal-800 hover:bg-journal-100`}>
+              Cancel
+            </button>
+          </form>
         )}
       </section>
 

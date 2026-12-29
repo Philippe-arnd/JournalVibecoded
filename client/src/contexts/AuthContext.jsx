@@ -41,6 +41,12 @@ export const AuthProvider = ({ children }) => {
       await clearTimelineCache();
       return authClient.signOut();
     },
+    // The account and all its data, for good. The local copy goes too.
+    deleteAccount: async (password) => {
+      const result = await authClient.deleteUser({ password });
+      if (!result.error) await clearTimelineCache();
+      return result;
+    },
     resetPassword: async (email) => {
         // better-auth 1.7 renamed this endpoint from /forget-password to
         // /request-password-reset (forgetPassword() 404s against the current

@@ -7,6 +7,7 @@ export default defineConfig({
     env: {
       ENTRY_ENCRYPTION_KEY: Buffer.from('test-key-test-key-test-key-32byt').toString('base64'),
       LEGACY_ENCRYPTION_KEY: 'legacy-test-passphrase',
+      RESEND_API_KEY: 're_test',
     },
     exclude: ['**/node_modules/**', '**/dist/**'],
     coverage: {

@@ -14,7 +14,7 @@ const realFetch = globalThis.fetch; // tests replace the global one
 export const PASSWORD = 'correct horse battery';
 
 /** Starts an instance with its own database and its own ENTRY_ENCRYPTION_KEY. */
-export async function startInstance() {
+export async function startInstance(env: Record<string, string> = {}) {
     const pg = await PGlite.create();
     await migrate(drizzle(pg), { migrationsFolder: path.join(__dirname, '../../../drizzle') });
     const socket = new PGLiteSocketServer({ db: pg, port: 0, maxConnections: 20 });
@@ -26,6 +26,9 @@ export async function startInstance() {
     vi.stubEnv('ENTRY_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
     vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret-of-more-than-32-characters');
     vi.stubEnv('BETTER_AUTH_URL', 'http://localhost:3000');
+    vi.stubEnv('SMTP_HOST', '');
+    vi.stubEnv('RESEND_API_KEY', 're_test');
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
     // Fresh modules: the encryption key and the database settings are read once.
     vi.resetModules();
     const { default: app } = await import('../../server');
@@ -43,7 +46,7 @@ export async function startInstance() {
     });
 
     return {
-        app, pg, crypto, origin,
+        app, pg, crypto, origin, url, post,
         /** A signed-in user: a fetch that sends the session cookie, and the user id. */
         async signUp(email = `${randomBytes(4).toString('hex')}@example.com`) {
             const created = await post('/sign-up/email', { email, password: PASSWORD, name: 'Test' });

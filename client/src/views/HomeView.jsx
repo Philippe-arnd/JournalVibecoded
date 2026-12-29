@@ -754,7 +754,7 @@ function SettingsModal({ onClose, onSignOut, onImported }) {
                   onClick={() => setShowData(true)}
                   className="w-full bg-journal-50 hover:bg-journal-100 text-journal-900 p-3 rounded-lg text-sm font-medium transition-colors"
                 >
-                  Export or import
+                  Export, import or delete
                 </button>
               </div>
 

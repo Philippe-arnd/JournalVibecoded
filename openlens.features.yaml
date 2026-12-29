@@ -95,3 +95,11 @@ features:
     success: app_installed
     requires: [landing]
     paths: ["client/src/utils/useInstallApp.js"]
+  - key: delete-account
+    name: Delete my account
+    area: Data
+    entry:
+      selectors: ['[data-feature="delete-account"]']
+    success: account_deleted
+    requires: [landing]
+    paths: ["client/src/components/DataPanel.jsx", "server/src/account/deleteAccountData.ts"]
