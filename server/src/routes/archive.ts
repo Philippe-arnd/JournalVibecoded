@@ -17,6 +17,8 @@ import {
     ARCHIVE_FORMAT, ARCHIVE_VERSION, AUDIO_OF_SECTION, MAX_DAY_BYTES, README, SECTIONS,
     dayToMarkdown, recordingFile, toArchiveEntry, type ArchiveDay, type SectionName, type Unreadable,
 } from "../archive/format";
+import { isDate } from "../entries/dates";
+import { lockDay } from "../entries/service";
 import { ZipWriter } from "../archive/zip";
 
 const router = Router();
@@ -154,12 +156,6 @@ router.get("/days", async (req, res) => {
 class InvalidDay extends Error {}
 const MAX_RECORDING_BYTES = 3 * 1024 * 1024; // as for a recording made in the app (routes/entries.ts)
 
-function isDate(value: unknown): value is string {
-    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < "0001") return false;
-    const parsed = new Date(`${value}T00:00:00Z`);
-    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
-}
-
 function parseTime(value: unknown, name: string): Date | null {
     if (value === null || value === undefined) return null;
     const time = typeof value === "string" ? new Date(value) : new Date(NaN);
@@ -205,6 +201,7 @@ router.put("/days/:date", json({ limit: MAX_DAY_BYTES }), async (req, res) => {
         // Now, not the original date: devices only fetch what changed since their last sync.
         const now = new Date();
         const added = await withRLS(userId, async (tx) => {
+            await lockDay(tx, userId, date);
             const taken = await tx.select({ id: entryAudio.id }).from(entryAudio)
                 .where(and(eq(entryAudio.userId, userId), eq(entryAudio.entryDate, date))).limit(1);
             if (taken.length > 0) return false;

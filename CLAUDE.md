@@ -15,7 +15,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ├── client/              # React 19 frontend (Vite + Tailwind)
 ├── server/              # Node.js backend (Express + Better Auth + Drizzle ORM)
 ├── scripts/             # Infrastructure validation (Deployment scripts)
-├── docs/                # Self-hosting guide, archive format, incident notes, archived B-MAD planning docs
+├── examples/week/       # A small front-end on the public API, served by the sandbox
+├── docs/                # Self-hosting guide, API guide, mirror, archive format, incident notes, archived B-MAD planning docs
 ├── docker-compose.yml   # Infrastructure: whisper (Coolify compose app)
 ├── docker-compose.app.yml # Postgres + API + client: self-hosting, local runs and CI (Coolify resources in prod)
 └── package.json         # Root workspace configuration
@@ -31,6 +32,8 @@ npm run test:server           # Run server tests only
 npm run test:client           # Run client tests only
 npm run test:infra            # Run infrastructure validation script
 npm run lint:client           # Lint client code
+npm run sandbox               # The app and its API with made-up data, in memory (docs/build-a-front-end.md)
+npm run docs:generate         # After a change in server/src/v1 or docs/api.md: OpenAPI file, JS client, llms.txt
 ```
 
 ### Client (`client/`)
@@ -101,6 +104,9 @@ Hot-reload development: [CONTRIBUTING.md](CONTRIBUTING.md). Running the app: [do
 **Key Tables:**
 - `entries` - Journal entries with 4 sections (professional_recap, personal_recap, learning_reflections, gratitude)
 - `entry_audio` - Voice notes, one row per (user, day, section)
+- `deleted_entries`, `deleted_audio` - The trash: deleted days, 30 days
+- `activity`, `entry_versions` - What was done with tokens, and the texts replaced, 90 days
+- `external_access`, `apikey` - Whether tokens are allowed, and the tokens (hashed, better-auth)
 - `milestones` - Not used by the app today, but exported and imported
 - `user`, `session`, `account`, `verification` - Better Auth
 
@@ -119,8 +125,9 @@ Hot-reload development: [CONTRIBUTING.md](CONTRIBUTING.md). Running the app: [do
 
 **entryService.js**
 - `syncEntries(userId, { onCached })` - Timeline from the local cache first, then only what changed (see below)
-- `saveEntry(entryData, { keepalive })` - Upsert by `entry_date`; `keepalive` lets the request survive the page closing
-- `deleteEntry(id)` - Delete an entry (and that day's recordings)
+- `saveEntry(entryData, { keepalive })` - Only the sections given, by `entry_date`; `keepalive` lets the request survive the page closing
+- `deleteEntry(date)` - Move a day and its recordings to the trash
+- `services/api.js` is the generated client of the public API (`lib/journal-api.js`, never edited by hand). Every text operation goes through it: what the web app needs, the public API must offer.
 
 **audioService.js** - `uploadSectionAudio`, `loadSectionAudio` (on play only), `unlockAudioElement` (iOS)
 
@@ -128,8 +135,8 @@ Hot-reload development: [CONTRIBUTING.md](CONTRIBUTING.md). Running the app: [do
 - IndexedDB copy of the timeline (no audio), per user, encrypted with AES-GCM under a
   device key (a non-extractable WebCrypto `CryptoKey` kept in IndexedDB). The copy and the
   key are cleared on sign-out. On the first load the cached list is shown at once, then
-  `GET /api/entries?sync=1&since=<last sync - 5 min>` brings only changed entries plus
-  every id (deleted ones are dropped).
+  `GET /api/v1/sync?cursor=` brings only changed entries plus every date (deleted ones are
+  dropped). The record has its own key: a bundle from before `/api/v1` cannot read it.
 - This replaces pagination: the calendar, the streak and the insights all need the whole
   history, and without audio an entry is a few KB.
 
@@ -143,7 +150,9 @@ Hot-reload development: [CONTRIBUTING.md](CONTRIBUTING.md). Running the app: [do
 - `POST /api/auth/sign-in` - Login
 - `POST /api/auth/sign-out` - Logout
 
-**Entry Operations** (RLS-protected)
+**Public API** - `/api/v1`, see *External access*
+
+**Older entry routes** (kept for cached bundles from before 2026-12-30, same service behind)
 - `GET /api/entries` - List user's entries
 - `GET /api/entries/:id` - Get specific entry
 - `POST /api/entries` - Create or update entry (upsert)
@@ -225,6 +234,33 @@ into the editor with a typewriter effect. The take itself is uploaded on its own
   600s `start_period`. The API deliberately does **not** `depends_on` whisper: it boots
   immediately and `/api/transcribe` returns 502 until the model is ready.
 
+### External access: API, tokens, MCP
+
+`server/src/v1/`, `server/src/mcp.ts`, `server/src/entries/`. Guide: `docs/api.md`.
+
+- `entries/service.ts` holds every rule about entries. The older routes, `/api/v1` and MCP only
+  translate to it, inside `withRLS`. Never call `db` inside a `withRLS` transaction.
+- `v1/operations.ts` lists the operations; the router and `docs/openapi.json` both come from it.
+  The API only grows: `scripts/check-api-compat.mjs` (CI job `api-contract`) refuses the rest.
+- A token (`jrn_…`, better-auth's api-key plugin, whose own routes are disabled) works on `/api/v1`
+  and `/mcp` only: no recordings, no tokens, no account. Off by default per account; turning it
+  off revokes every token. Any origin may call `/api/v1` with a token; cookies only from the app.
+- A write by token keeps the replaced text (`entry_versions`) and is listed in `activity`; undo is
+  for the signed-in person only. The web's own edits are kept only over a text a token wrote last.
+- Deleting, from anywhere, moves the day to the trash. `entries/maintenance.ts` erases what is
+  over 30 days (trash) or 90 days (activity, versions), at start and every day.
+- MCP: `/mcp`, stateless, with a token or an OAuth access. What tools return is the person's text:
+  say so in tool descriptions, and never add a tool that sends anything elsewhere.
+- OAuth, for "Connect" in claude.ai: `oauth-config.ts` holds the better-auth plugins (`jwt`, `mcp`,
+  `cimd`), `oauth.ts` the check and the connections, `views/ConnectView.jsx` the consent page. Clients
+  are identified by their metadata document: no dynamic registration. An access opens `/mcp` only.
+  It lives an hour, so the consent row is read on every request: deleting it revokes at once. OAuth
+  needs `https` (or localhost); elsewhere it is off and tokens still work.
+- The `oauth_*` and `jwks` tables are the plugin's (`@better-auth/oauth-provider`): compare the fields
+  when updating better-auth, one that is missing breaks the connection.
+- OpenLens gets `external_access_used` with channel and action, never who.
+- `scripts/journal-mirror.mjs` is a client like any other: it has no dependency and stays one file.
+
 ### Encryption at rest
 
 `server/src/crypto/entryCrypto.ts`. The browser sends and receives plaintext over HTTPS; the
@@ -286,7 +322,8 @@ outside the server.
    - `apply-rls-prod.ts` fails the boot when it cannot apply the policies or grants (the
      previous container keeps serving during a rolling update).
    - `db:push` is for throwaway local databases only.
-   - If new tables: Add RLS policies in `server/src/scripts/apply-rls-prod.ts`
+   - If new tables with user data: a `user_id` column, and add them to `RLS_TABLES` in `schema.ts` (policies, `test:rls` and
+     the backup check follow it)
 
 2. **Backend changes**:
    - Add endpoints to `server/src/server.ts` or create new route files
@@ -357,7 +394,8 @@ npm run --prefix server test:rls  # Test Row-Level Security policies
 **Server Testing** (Vitest + Supertest):
 - Scope: Route protection (401 Unauthorized), health checks, API integrity
 - Location: `server/src/__tests__/`; `helpers/instance.ts` starts the whole app on an in-memory
-  Postgres (PGlite) with its own encryption key. RLS needs a real Postgres (`test:rls`, in CI)
+  Postgres (PGlite) with its own encryption key. `maxWorkers: 3`: each one holds a database in
+  memory. RLS needs a real Postgres (`test:rls`, in CI)
 - Framework: Vitest + Supertest for HTTP testing
 
 **Client Testing** (Vitest + Testing Library, jsdom):

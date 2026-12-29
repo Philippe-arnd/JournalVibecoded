@@ -55,6 +55,11 @@ export function lensCapture(err: unknown, req: Request): void {
     });
 }
 
+/** A token or an agent used the API: how many people do, and for what. Nobody's id, no date. */
+export function lensUsage(channel: "token" | "mcp", action: string): void {
+    lens?.capture("$server", "external_access_used", { channel, action });
+}
+
 if (lens) {
     lens.captureUncaught();
     lens.captureOutgoing();

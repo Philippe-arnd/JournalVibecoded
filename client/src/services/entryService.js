@@ -1,62 +1,32 @@
 import { readTimeline, writeTimeline } from '../utils/entryCache';
 import { getLocalDateStr } from '../utils/date';
-import { API_BASE_URL } from '../lib/apiUrl';
 import { trackWork } from '../utils/pendingWork';
+import { api } from './api';
 
-const API_URL = `${API_BASE_URL}/api`;
+// The app's field names -> the sections of the API.
+const SECTIONS = {
+  professional_recap: 'professional',
+  personal_recap: 'personal',
+  learning_reflections: 'learning',
+  gratitude: 'gratitude',
+};
+const FIELDS = Object.keys(SECTIONS);
 
-async function apiRequest(endpoint, options = {}) {
-    const res = await fetch(`${API_URL}${endpoint}`, {
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...options.headers
-        },
-        credentials: 'include'
-    });
-    if (!res.ok) {
-        const error = await res.json().catch(() => ({}));
-        throw new Error(error.message || `API Error: ${res.statusText}`);
-    }
-    return res.json();
+function toClientEntry(entry) {
+  return {
+    id: entry.date, // one entry per day
+    entry_date: entry.date,
+    ...Object.fromEntries(FIELDS.map((field) => [field, entry.sections[SECTIONS[field]]])),
+    // Sections with a voice note. The recordings themselves are fetched on playback
+    // (services/audioService.js), never with the list.
+    audio_sections: FIELDS.filter((field) => entry.recordings.includes(SECTIONS[field])).map((field) => `${field}_audio`),
+    unreadable: FIELDS.filter((field) => entry.unreadable.includes(SECTIONS[field])),
+    created_at: entry.createdAt,
+    updated_at: entry.updatedAt,
+  };
 }
 
-// Helper to map camelCase (server) to snake_case (client legacy)
-function toClientEntry(serverEntry) {
-    if (!serverEntry) return null;
-    return {
-        id: serverEntry.id,
-        user_id: serverEntry.userId,
-        entry_date: serverEntry.entryDate,
-        professional_recap: serverEntry.professionalRecap,
-        personal_recap: serverEntry.personalRecap,
-        learning_reflections: serverEntry.learningReflections,
-        gratitude: serverEntry.gratitude,
-        ai_feedback: serverEntry.aiFeedback,
-        ai_cited_entries: serverEntry.aiCitedEntries,
-        // Sections with a voice note. The recordings themselves are fetched on playback
-        // (services/audioService.js), never with the list.
-        audio_sections: serverEntry.audioSections || [],
-        created_at: serverEntry.createdAt,
-        updated_at: serverEntry.updatedAt
-    };
-}
-
-
-// Entries come from the API in clear (the server decrypts what it stores encrypted, see
-// server/src/crypto/entryCrypto.ts). Only ai_cited_entries needs parsing (JSON string).
-function parseEntry(entry) {
-  if (typeof entry.ai_cited_entries !== 'string') return entry;
-  try {
-    return { ...entry, ai_cited_entries: JSON.parse(entry.ai_cited_entries) };
-  } catch {
-    return entry;
-  }
-}
-
-const toClientList = (serverEntries) => serverEntries.map((e) => parseEntry(toClientEntry(e)));
-
-const SYNC_MARGIN_MS = 5 * 60 * 1000;
+const lastDayFirst = (a, b) => b.date.localeCompare(a.date);
 
 // Saves in flight, so opening an entry can wait for them instead of loading the text from before.
 const savesInFlight = new Set();
@@ -74,56 +44,36 @@ export const entryService = {
   // the promise resolves with the up-to-date list. See utils/entryCache.js.
   async syncEntries(userId, { onCached } = {}) {
     const cached = await readTimeline(userId);
-    if (cached && onCached) onCached(toClientList(cached.entries));
+    if (cached && onCached) onCached(cached.entries.map(toClientEntry));
 
-    // A margin before the last sync covers writes committed while that sync was running.
-    const since = cached?.syncedAt
-      ? new Date(new Date(cached.syncedAt).getTime() - SYNC_MARGIN_MS).toISOString()
-      : null;
-    const data = await apiRequest(`/entries?sync=1${since ? `&since=${encodeURIComponent(since)}` : ''}`);
+    const byDate = new Map((cached?.entries ?? []).map((entry) => [entry.date, entry]));
+    let cursor = cached?.cursor;
+    let page;
+    do {
+      page = await api.syncEntries({ cursor });
+      for (const entry of page.changed) byDate.set(entry.date, entry);
+      cursor = page.cursor;
+    } while (page.hasMore);
 
-    const byId = new Map((since ? cached.entries : []).map(e => [e.id, e]));
-    for (const entry of data.entries) byId.set(entry.id, entry);
-    const alive = new Set(data.ids);
-    const merged = [...byId.values()]
-      .filter(e => alive.has(e.id))
-      .sort((a, b) => String(b.entryDate).localeCompare(String(a.entryDate)));
-
-    writeTimeline(userId, merged, data.serverTime);
-    return toClientList(merged);
+    const alive = new Set(page.dates);
+    const merged = [...byDate.values()].filter((entry) => alive.has(entry.date)).sort(lastDayFirst);
+    writeTimeline(userId, merged, cursor);
+    return merged.map(toClientEntry);
   },
 
-  // CREATE / UPDATE: Save entry data
+  // CREATE / UPDATE: only the sections given; the server leaves the others alone. Sent in clear
+  // over TLS, encrypted at rest by the server.
   async saveEntry(entryData, { keepalive = false } = {}) {
-    const entryDate = entryData.entry_date || getLocalDateStr();
-
-    const payload = { ...entryData };
-    if (payload.ai_cited_entries && typeof payload.ai_cited_entries !== 'string') {
-      payload.ai_cited_entries = JSON.stringify(payload.ai_cited_entries);
-    }
-
-    // Sent in clear over TLS; the server encrypts at rest.
-    const request = apiRequest('/entries', {
-        method: 'POST',
-        keepalive,
-        body: JSON.stringify({
-            entry_date: entryDate,
-            ...payload
-        })
-    });
+    const sections = Object.fromEntries(FIELDS.filter((field) => entryData[field] !== undefined)
+      .map((field) => [SECTIONS[field], entryData[field]]));
+    const request = api.saveEntry(entryData.entry_date || getLocalDateStr(), { sections }, { keepalive });
     savesInFlight.add(request);
     trackWork(request);
-    const data = await request.finally(() => savesInFlight.delete(request));
-
-    const entry = toClientEntry(data);
-
-    return parseEntry(entry);
+    return toClientEntry(await request.finally(() => savesInFlight.delete(request)));
   },
 
-  // DELETE: Delete an entry by ID
-  async deleteEntry(id) {
-    await apiRequest(`/entries/${id}`, {
-        method: 'DELETE'
-    });
+  // DELETE: the day and its recordings go to the trash.
+  async deleteEntry(date) {
+    await api.deleteEntry(date);
   },
 };

@@ -1,5 +1,5 @@
 // Local copy of the timeline, so the app shows it at once on open and only downloads what
-// changed since (GET /api/entries?sync=1&since=). No audio is ever in it. Cleared on sign-out.
+// changed since (GET /api/v1/sync). No audio is ever in it. Cleared on sign-out.
 //
 // The API now sends entries in clear (the server encrypts at rest), so the copy is encrypted
 // here with AES-GCM under a key generated on this device, stored in IndexedDB as a
@@ -68,15 +68,21 @@ async function open({ iv, cipher }) {
   return JSON.parse(new TextDecoder().decode(plain));
 }
 
-// -> { entries: [serverEntry], syncedAt: ISO string } | null
+// Under its own key: a bundle from before /api/v1 cannot read this shape, nor this one its own.
+const keyOf = (userId) => `${userId}|v1`;
+
+// -> { entries: [v1 entry], cursor } | null
 export const readTimeline = (userId) =>
-  run(STORE, 'readonly', (store) => store.get(userId))
+  run(STORE, 'readonly', (store) => store.get(keyOf(userId)))
     .then((record) => (record ? open(record.payload) : null))
     .catch(() => null);
 
-export const writeTimeline = (userId, entries, syncedAt) =>
-  seal({ entries, syncedAt })
-    .then((payload) => run(STORE, 'readwrite', (store) => store.put({ userId, payload })))
+export const writeTimeline = (userId, entries, cursor) =>
+  seal({ entries, cursor })
+    .then((payload) => run(STORE, 'readwrite', (store) => {
+      store.delete(userId); // the copy of an older bundle
+      return store.put({ userId: keyOf(userId), payload });
+    }))
     .catch(() => {});
 
 // Sign-out: the copy and the device key both go.

@@ -8,6 +8,16 @@ Bug reports, ideas and code are welcome. For a flaw that could put users at risk
 2. Branch from `main`, and open a **draft** pull request. A green pull request that is not a draft is merged and deployed automatically.
 3. Every check must pass. `gate` sums them up.
 
+## Just the interface, or your own
+
+```bash
+npm ci && npm ci --prefix client && npm ci --prefix server
+npm run build --prefix client
+npm run sandbox             # the app and its API with made-up data, in memory: no Docker, no database
+```
+
+It prints the address, an account and a token. [Build your own front-end](docs/build-a-front-end.md) starts from there.
+
 ## Run it
 
 To use the app, follow [docs/self-hosting.md](docs/self-hosting.md). To change it with hot reload, with Node.js 24 or later:
@@ -39,6 +49,7 @@ CI also checks row level security on a real Postgres, and follows the self-hosti
 
 ## Conventions
 
+- The public API (`/api/v1`) only grows: other people's programs call it. After changing `server/src/v1/` or `docs/api.md`, run `npm run docs:generate` and commit the result. CI refuses a breaking change.
 - Server in TypeScript, client in JSX.
 - Schema changes: edit `server/src/db/schema.ts`, run `npm run --prefix server db:generate`, commit the SQL. Migrations only add: the previous version is still running while a new one starts.
 - Never log, report or show what people write or record. Counts only.

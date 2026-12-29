@@ -29,8 +29,8 @@ features:
       selectors: ['[data-feature="write-entry"]']
     success: entry_saved
     requires: [landing]
-    server: ["POST /api/entries/"]
-    paths: ["client/src/views/EntryCreationView.jsx", "server/src/routes/entries.ts"]
+    server: ["PATCH /api/v1/entries/:date"]
+    paths: ["client/src/views/EntryCreationView.jsx", "client/src/services/entryService.js", "server/src/entries/**"]
   - key: voice-input
     name: Dictate by voice
     area: Writing
@@ -49,7 +49,7 @@ features:
       selectors: ['[data-feature="timeline"]']
     success: entry_opened
     requires: [write-entry]
-    server: ["GET /api/entries/"]
+    server: ["GET /api/v1/sync"]
     paths: ["client/src/views/HomeView.jsx"]
   - key: calendar
     name: Browse by calendar
@@ -86,6 +86,30 @@ features:
     requires: [landing]
     server: ["GET /api/archive/days", "PUT /api/archive/days/:date", "POST /api/archive/milestones"]
     paths: ["client/src/components/DataPanel.jsx", "client/src/services/archiveService.js", "client/src/utils/zip.js", "server/src/routes/archive.ts"]
+  - key: trash
+    name: Bring back a deleted day
+    purpose: A day deleted by mistake, by hand or by a connected tool, is not lost.
+    area: Data
+    entry:
+      selectors: ['[data-feature="trash"]']
+    success: day_restored
+    requires: [write-entry]
+    server: ["DELETE /api/v1/entries/:date", "GET /api/v1/trash", "POST /api/v1/trash/:id/restore"]
+    paths: ["client/src/components/TrashPanel.jsx", "server/src/entries/service.ts"]
+  # success is a token; applications connected through OAuth send app_connected.
+  # Use of the accesses themselves is counted by the server: external_access_used, with
+  # channel (token or mcp) and action, and no account.
+  - key: external-access
+    name: Connect an app or an AI agent
+    purpose: People use their journal from their own tools (API, MCP, mirror), and can undo what those write.
+    area: Data
+    entry:
+      routes: ["/connect"]
+      selectors: ['[data-feature="external-access"]']
+    success: token_created
+    requires: [write-entry]
+    server: ["PUT /api/v1/external-access", "POST /api/v1/tokens", "GET /api/v1/activity", "POST /api/v1/activity/:id/undo", "POST /mcp"]
+    paths: ["client/src/components/ExternalAccessPanel.jsx", "client/src/views/ConnectView.jsx", "server/src/oauth.ts", "server/src/v1/**", "server/src/mcp.ts", "scripts/journal-mirror.mjs"]
   - key: install-app
     name: Install the app (Web Install API)
     purpose: Tells whether people want Journal as a desktop app; only shown on Edge/Chrome 158+ outside the installed window.

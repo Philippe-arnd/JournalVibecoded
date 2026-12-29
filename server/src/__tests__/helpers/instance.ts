@@ -1,26 +1,17 @@
 // A whole instance for integration tests: the real app and real sign-in, on an empty in-memory
 // Postgres (PGlite) with every migration applied. No Docker. PGlite has one role, a superuser:
 // row level security is not covered here but by scripts/test-rls.ts, on a real Postgres in CI.
-import path from 'path';
 import { randomBytes } from 'crypto';
 import type { AddressInfo } from 'net';
-import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
 import { vi } from 'vitest';
+import { startMemoryDb } from '../../../scripts/memory-db';
 
 const realFetch = globalThis.fetch; // tests replace the global one
 export const PASSWORD = 'correct horse battery';
 
 /** Starts an instance with its own database and its own ENTRY_ENCRYPTION_KEY. */
 export async function startInstance(env: Record<string, string> = {}) {
-    const pg = await PGlite.create();
-    await migrate(drizzle(pg), { migrationsFolder: path.join(__dirname, '../../../drizzle') });
-    const socket = new PGLiteSocketServer({ db: pg, port: 0, maxConnections: 20 });
-    await socket.start();
-
-    const url = `postgresql://postgres@${socket.getServerConn()}/postgres`;
+    const { pg, url, stop } = await startMemoryDb();
     vi.stubEnv('DATABASE_URL', url);
     vi.stubEnv('DATABASE_ADMIN_URL', url);
     vi.stubEnv('ENTRY_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
@@ -45,6 +36,13 @@ export async function startInstance(env: Record<string, string> = {}) {
         method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:5173' }, body: JSON.stringify(body),
     });
 
+    async function callV1(method: string, route: string, headers: Record<string, string>, body?: object) {
+        const response = await realFetch(`${origin}/api/v1${route}`, {
+            method, headers: { ...headers, ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body),
+        });
+        return { status: response.status, headers: response.headers, body: await response.json() as any };
+    }
+
     return {
         app, pg, crypto, origin, url, post,
         /** A signed-in user: a fetch that sends the session cookie, and the user id. */
@@ -58,15 +56,27 @@ export async function startInstance(env: Record<string, string> = {}) {
             const id: string = (await signedIn.json()).user.id;
             const request = (route: string, init: RequestInit = {}) =>
                 realFetch(origin + route, { ...init, headers: { ...(init.headers as any), Cookie: cookie } });
-            return { id, email, fetch: request };
+            /** A v1 call as the web app makes it: { status, body }. */
+            const v1 = (method: string, route: string, body?: object) => callV1(method, route, { Cookie: cookie, Origin: 'http://localhost:5173' }, body);
+            return {
+                id, email, fetch: request, v1,
+                /** Turns external access on, and gives a token and the v1 calls made with it. */
+                async token(access: 'read' | 'write' = 'write', name = 'script') {
+                    await v1('PUT', '/external-access', { enabled: true });
+                    const { status, body: created } = await v1('POST', '/tokens', { name, access, expiresInDays: null });
+                    if (status !== 201) throw new Error(`token: ${status} ${JSON.stringify(created)}`);
+                    const call = (method: string, route: string, body?: object) =>
+                        callV1(method, route, { Authorization: `Bearer ${created.token}` }, body);
+                    return { id: created.id as string, token: created.token as string, v1: call };
+                },
+            };
         },
         async stop() {
             server.closeAllConnections();
             await new Promise((resolve) => server.close(resolve));
             await (db.$client as any).end();
             await (adminDb.$client as any).end();
-            await socket.stop();
-            await pg.close();
+            await stop();
         },
     };
 }

@@ -1,43 +1,23 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Loader2, Trash2, Upload } from 'lucide-react';
+import { Download, Trash2, Upload } from 'lucide-react';
 import PasswordInput from './PasswordInput';
 import { useAuth } from '../contexts/AuthContext';
 import { exportJournal, importArchive, openArchive } from '../services/archiveService';
-import { trackWork } from '../utils/pendingWork';
+import { days, formatDate, plural } from '../utils/format';
+import { useTask } from '../utils/useTask';
+import { BUTTON, DARK, QUIET, RED, SOFT } from './panelStyles';
+import TaskStatus from './TaskStatus';
 import { lensTrack } from '../openlens';
-
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const days = (n) => plural(n, 'day', 'days');
-const formatDate = (date) => new Date(`${date}T00:00:00`).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
-
-const BUTTON = 'w-full min-h-11 p-3 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed';
-const SOFT = `${BUTTON} bg-journal-50 hover:bg-journal-100 text-journal-900`;
-const DARK = `${BUTTON} bg-journal-900 hover:bg-black text-white`;
 
 // "Your data", in the settings: take the whole journal out as one file, bring one back, or leave.
 export default function DataPanel({ onImported }) {
   const fileInput = useRef(null);
-  const [busy, setBusy] = useState(''); // what is going on, or ''
-  const [error, setError] = useState('');
-  const [done, setDone] = useState('');
+  const { run, busy, error, done, setBusy, setDone } = useTask();
   const { deleteAccount } = useAuth();
   const [leaving, setLeaving] = useState(false);
   const [password, setPassword] = useState('');
   const [archive, setArchive] = useState(null); // opened and checked, waiting for a yes
-
-  const run = async (label, action) => {
-    setBusy(label);
-    setError('');
-    setDone('');
-    try {
-      await trackWork(action());
-    } catch (e) {
-      setError(e instanceof TypeError ? 'The connection was lost. Try again.' : e.message);
-    } finally {
-      setBusy('');
-    }
-  };
 
   const download = () => run('Preparing your archive…', async () => {
     const { days: count, unreadable } = await exportJournal();
@@ -100,7 +80,7 @@ export default function DataPanel({ onImported }) {
         <p className="text-sm text-journal-800 leading-relaxed">
           Adds the days of an exported file. Days you have already written are never changed.
         </p>
-        <input ref={fileInput} type="file" accept=".zip,application/zip" onChange={choose} aria-label="Exported file" className="hidden" />
+        <input ref={fileInput} type="file" accept=".zip,.json,application/zip,application/json" onChange={choose} aria-label="Exported file" className="hidden" />
         {!archive && (
           <button type="button" onClick={() => fileInput.current.click()} disabled={!!busy} data-feature="import-journal" className={SOFT}>
             <Upload size={16} /> Choose a file
@@ -115,6 +95,12 @@ export default function DataPanel({ onImported }) {
               {archive.unreadable > 0 && (
                 <li>{plural(archive.unreadable, 'text or recording', 'texts or recordings')} already unreadable when exported</li>
               )}
+              {archive.missingRecordings > 0 && (
+                <li>
+                  {plural(archive.missingRecordings, 'recording is', 'recordings are')} not in this file. If you also have a
+                  ZIP export, import that one first.
+                </li>
+              )}
             </ul>
             {archive.present.length > 0 && (
               <details>
@@ -127,7 +113,7 @@ export default function DataPanel({ onImported }) {
                 Add {days(archive.days.length)}
               </button>
             )}
-            <button type="button" onClick={() => setArchive(null)} disabled={!!busy} className={`${BUTTON} text-journal-800 hover:bg-journal-100`}>
+            <button type="button" onClick={() => setArchive(null)} disabled={!!busy} className={QUIET}>
               {archive.days.length > 0 ? 'Cancel' : 'Close'}
             </button>
           </div>
@@ -137,7 +123,7 @@ export default function DataPanel({ onImported }) {
       <section className="space-y-3 pt-6 border-t border-journal-50">
         <h3 className="font-medium text-journal-900">Delete my account</h3>
         {!leaving ? (
-          <button type="button" onClick={() => setLeaving(true)} disabled={!!busy} className={`${BUTTON} text-red-600 hover:bg-red-50`}>
+          <button type="button" onClick={() => setLeaving(true)} disabled={!!busy} className={RED}>
             <Trash2 size={16} /> Delete my account…
           </button>
         ) : (
@@ -153,18 +139,14 @@ export default function DataPanel({ onImported }) {
             <button type="submit" disabled={!!busy || !password} data-feature="delete-account" className={`${BUTTON} bg-red-600 hover:bg-red-700 text-white`}>
               <Trash2 size={16} /> Delete everything
             </button>
-            <button type="button" onClick={() => { setLeaving(false); setPassword(''); }} disabled={!!busy} className={`${BUTTON} text-journal-800 hover:bg-journal-100`}>
+            <button type="button" onClick={() => { setLeaving(false); setPassword(''); }} disabled={!!busy} className={QUIET}>
               Cancel
             </button>
           </form>
         )}
       </section>
 
-      <div aria-live="polite" className="text-sm empty:hidden">
-        {busy && <p className="flex items-center gap-2 text-journal-800"><Loader2 size={16} className="animate-spin" /> {busy}</p>}
-        {error && <p ref={(el) => el?.scrollIntoView?.({ block: 'nearest' })} className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 break-words">{error}</p>}
-        {done && <p className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-700">{done}</p>}
-      </div>
+      <TaskStatus busy={busy} error={error} done={done} />
     </div>
   );
 }

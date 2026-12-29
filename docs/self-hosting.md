@@ -46,6 +46,10 @@ WHISPER_URL=http://whisper:9000
 
 Then `docker compose up -d`. The first start downloads a model of about 500 MB.
 
+## Connect your tools (optional)
+
+Settings → External access gives tokens for the [API](api.md), for AI agents (MCP, at `<your address>/mcp`) and for a [daily copy of the text](mirror.md) on another machine. Each person decides for their own journal, and it is off until they turn it on.
+
 ## Back up
 
 Two things, kept in two different places outside this server:
@@ -90,7 +94,7 @@ The database is updated at start. Read the [release notes](https://github.com/Ph
 
 ## Move in, or out
 
-Settings → Your data → Export my journal gives one ZIP with every entry and recording. Import it on the other instance, in the same place. It works both ways, with any account. The [format](journal-archive.md) is documented.
+Settings → Your data → Export my journal gives one ZIP with every entry and recording. Import it on the other instance, in the same place. It works both ways, with any account. (What was deleted, the activity log and the tokens stay behind.) The [format](journal-archive.md) is documented.
 
 ## If you change the code
 

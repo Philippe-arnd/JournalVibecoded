@@ -335,7 +335,6 @@ export default function EntryCreationView({ onClose, onFinish, onLateSave, initi
   // same not-yet-created row (upsert-by-date would otherwise double-insert).
   const saveQueueRef = useRef(Promise.resolve());
 
-  const completedRef = useRef(false);
   // Consecutive failed saves: shows the warning and spaces the retries.
   const [saveFailures, setSaveFailures] = useState(0);
 
@@ -355,16 +354,15 @@ export default function EntryCreationView({ onClose, onFinish, onLateSave, initi
 
   // Resolves with the last saved entry, or null when the save failed.
   // `keepalive`: the request survives the page being hidden or closed (pagehide).
-  const saveProgress = (completed = false, { keepalive = false } = {}) => {
+  const saveProgress = (finishing = false, { keepalive = false } = {}) => {
     const fieldsToSave = Array.from(dirtyFieldsRef.current);
-    if (fieldsToSave.length === 0 && !completed) {
+    if (fieldsToSave.length === 0 && !finishing) {
       // No text changed: only wait for the save in flight and send the recordings left.
       return Promise.all([saveQueueRef.current, flushPendingAudio()]).then(([saved]) => saved);
     }
     dirtyFieldsRef.current.clear();
-    if (completed) completedRef.current = true;
 
-    const payload = { entry_date: dataRef.current.entry_date, completed: completedRef.current };
+    const payload = { entry_date: dataRef.current.entry_date };
     fieldsToSave.forEach(field => { payload[field] = dataRef.current[field]; });
 
     const run = async () => {

@@ -48,6 +48,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin || event.request.method !== 'GET') return;
   // Same-origin /api (the health probe): untouched, crucial for auth and SSL/CORS.
   if (url.pathname.startsWith('/api')) return;
+  // The API guide is not a page of the app: it must not replace the cached shell.
+  if (url.pathname === '/llms.txt') return;
 
   if (url.pathname.startsWith('/assets/')) {
     // Hashed file names: a cached copy is always the right one.

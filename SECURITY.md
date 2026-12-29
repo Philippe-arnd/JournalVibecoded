@@ -20,5 +20,6 @@ Only the latest release gets fixes.
 ## Good to know
 
 - Entries and recordings are encrypted in the database with a key the server holds. This protects a stolen copy of the database, not a compromised server. It is not end-to-end encryption, and is not presented as such.
+- An access token reads a journal in clear, and only through `/api/v1` and `/mcp`: no recordings, no account actions. An application connected through OAuth only gets `/mcp`. Tokens are stored hashed, and external access is off by default.
 - An exported archive is not encrypted.
 - If you host an instance: keep `ENTRY_ENCRYPTION_KEY` and `BETTER_AUTH_SECRET` secret, and use HTTPS.

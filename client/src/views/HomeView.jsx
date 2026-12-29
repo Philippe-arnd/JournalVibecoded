@@ -1,4 +1,4 @@
-import { Plus, ChevronDown, Trash2, Edit2, Calendar as CalendarIcon, List, Settings, LogOut, Lock, X, ChevronLeft, ChevronRight, Sparkles, Loader2, Snowflake, Mic, Play, Square, Download, Archive } from 'lucide-react';
+import { Plus, ChevronDown, Trash2, Edit2, Calendar as CalendarIcon, List, Settings, LogOut, Lock, X, ChevronLeft, ChevronRight, Sparkles, Loader2, Snowflake, Mic, Play, Square, Download, Archive, Plug } from 'lucide-react';
 import { TRANSCRIPTION_LANGUAGES, getTranscriptionLanguage, setTranscriptionLanguage } from '../utils/transcriptionLanguage';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useEffect, useRef, useState, useMemo } from 'react';
@@ -11,11 +11,14 @@ import Logo from '../components/Logo';
 import DailysInsights from './DailysInsights';
 import PasswordInput from '../components/PasswordInput';
 import DataPanel from '../components/DataPanel';
+import ExternalAccessPanel from '../components/ExternalAccessPanel';
+import TrashPanel from '../components/TrashPanel';
 import PasswordConfirmation from '../components/PasswordConfirmation';
 import { lensTrack } from '../openlens';
 import { useInstallApp } from '../utils/useInstallApp';
 import { loadSectionAudio, unlockAudioElement } from '../services/audioService';
 import { getLocalDateStr } from '../utils/date';
+import { streakOf } from '../utils/streak';
 
 const DETAIL_SECTIONS = [
   ['Professional', 'professional_recap'],
@@ -24,62 +27,16 @@ const DETAIL_SECTIONS = [
   ['Gratitude', 'gratitude'],
 ];
 
-export default function HomeView({ onStartNew, entries, onEdit, onDelete, onImported }) {
+export default function HomeView({ onStartNew, entries, onEdit, onDelete, onChanged }) {
   const { signOut } = useAuth();
   const [viewMode, setViewMode] = useState('timeline');
   const [showSettings, setShowSettings] = useState(false);
   const [showDateSelection, setShowDateSelection] = useState(false);
 
-  const { streakCount, isAtRisk } = useMemo(() => {
-    if (!entries || entries.length === 0) return { streakCount: 0, isAtRisk: false };
-    
-    // Parse all entries into a set of YYYY-MM-DD
-    const entryDates = new Set(entries.filter(e => e?.entry_date).map(e => e.entry_date.split('T')[0]));
-
-    const today = new Date();
-    const todayStr = getLocalDateStr(today);
-    
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = getLocalDateStr(yesterday);
-
-    const dayBeforeYesterday = new Date(yesterday);
-    dayBeforeYesterday.setDate(dayBeforeYesterday.getDate() - 1);
-    const dayBeforeYesterdayStr = getLocalDateStr(dayBeforeYesterday);
-
-    const hasToday = entryDates.has(todayStr);
-    const hasYesterday = entryDates.has(yesterdayStr);
-    const hasDayBefore = entryDates.has(dayBeforeYesterdayStr);
-
-    let count = 0;
-    let checkDate;
-
-    if (hasToday) {
-      checkDate = today;
-    } else if (hasYesterday) {
-      checkDate = yesterday;
-    } else if (hasDayBefore) {
-      checkDate = dayBeforeYesterday;
-    } else {
-      return { streakCount: 0, isAtRisk: false };
-    }
-
-    const tempDate = new Date(checkDate);
-    while (true) {
-      const dateStr = getLocalDateStr(tempDate);
-      if (entryDates.has(dateStr)) {
-        count++;
-        tempDate.setDate(tempDate.getDate() - 1);
-      } else {
-        break;
-      }
-    }
-
-    return { 
-      streakCount: count, 
-      isAtRisk: !hasToday && !hasYesterday
-    };
-  }, [entries]);
+  const { days: streakCount, atRisk: isAtRisk } = useMemo(
+    () => streakOf(new Set(entries.map((e) => e.entry_date)), getLocalDateStr()),
+    [entries],
+  );
 
   const handleStartNewClick = () => {
     const todayStr = getLocalDateStr(new Date());
@@ -206,7 +163,7 @@ export default function HomeView({ onStartNew, entries, onEdit, onDelete, onImpo
         {showSettings && (
           <SettingsModal
             onClose={() => setShowSettings(false)}
-            onImported={onImported}
+            onChanged={onChanged}
             onSignOut={async () => {
               try {
                 await signOut();
@@ -524,11 +481,12 @@ function TimelineCard({ entry, onEdit, onDelete }) {
   );
 }
 
-function SettingsModal({ onClose, onSignOut, onImported }) {
+const PANEL_TITLES = { settings: 'Settings', password: 'Change Password', data: 'Your data', trash: 'Recently deleted', access: 'External access' };
+
+function SettingsModal({ onClose, onSignOut, onChanged }) {
   const { changePassword } = useAuth();
   const { canInstall, install: installApp } = useInstallApp();
-  const [showPasswordChange, setShowPasswordChange] = useState(false);
-  const [showData, setShowData] = useState(false);
+  const [panel, setPanel] = useState('settings');
   const [transcriptionLanguage, setTranscriptionLanguageState] = useState(getTranscriptionLanguage);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -589,7 +547,7 @@ function SettingsModal({ onClose, onSignOut, onImported }) {
           setCurrentPassword('');
           setNewPassword('');
           setConfirmNewPassword('');
-          setShowPasswordChange(false);
+          setPanel('settings');
           setSuccess(false);
           onClose();
         }, 1500);
@@ -601,7 +559,7 @@ function SettingsModal({ onClose, onSignOut, onImported }) {
   };
 
   const handlePasswordChangeCancel = () => {
-    setShowPasswordChange(false);
+    setPanel('settings');
     setCurrentPassword('');
     setNewPassword('');
     setConfirmNewPassword('');
@@ -626,17 +584,21 @@ function SettingsModal({ onClose, onSignOut, onImported }) {
       >
         <div className="p-6 border-b border-journal-50 flex justify-between items-center">
           <h2 className="text-lg font-serif font-medium text-journal-900">
-            {showPasswordChange ? 'Change Password' : showData ? 'Your data' : 'Settings'}
+            {PANEL_TITLES[panel]}
           </h2>
-          <button onClick={onClose} className="text-journal-400 hover:text-journal-600">
+          <button onClick={onClose} aria-label="Close" className="-m-3 p-3 text-journal-400 hover:text-journal-600">
             <X size={20} strokeWidth={1.5} />
           </button>
         </div>
 
         <div className="p-6 space-y-6 overflow-y-auto">
-          {showData ? (
-            <DataPanel onImported={onImported} />
-          ) : showPasswordChange ? (
+          {panel === 'data' ? (
+            <DataPanel onImported={onChanged} />
+          ) : panel === 'trash' ? (
+            <TrashPanel onChanged={onChanged} />
+          ) : panel === 'access' ? (
+            <ExternalAccessPanel onChanged={onChanged} />
+          ) : panel === 'password' ? (
             // Password Change Form
             <form onSubmit={handlePasswordUpdate} className="space-y-4">
               <PasswordInput
@@ -751,10 +713,32 @@ function SettingsModal({ onClose, onSignOut, onImported }) {
                 </h3>
                 <button
                   type="button"
-                  onClick={() => setShowData(true)}
+                  onClick={() => setPanel('data')}
                   className="w-full bg-journal-50 hover:bg-journal-100 text-journal-900 p-3 rounded-lg text-sm font-medium transition-colors"
                 >
                   Export, import or delete
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPanel('trash')}
+                  data-feature="trash"
+                  className="mt-2 w-full bg-journal-50 hover:bg-journal-100 text-journal-900 p-3 rounded-lg text-sm font-medium transition-colors"
+                >
+                  Recently deleted
+                </button>
+              </div>
+
+              <div className="pt-6 border-t border-journal-50">
+                <h3 className="text-xs font-bold text-journal-500 uppercase tracking-widest mb-4 flex items-center gap-2">
+                  <Plug size={14} /> External access
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setPanel('access')}
+                  data-feature="external-access"
+                  className="w-full bg-journal-50 hover:bg-journal-100 text-journal-900 p-3 rounded-lg text-sm font-medium transition-colors"
+                >
+                  Connect an app or an AI agent
                 </button>
               </div>
 
@@ -763,7 +747,7 @@ function SettingsModal({ onClose, onSignOut, onImported }) {
                   <Lock size={14} /> Security
                 </h3>
                 <button
-                  onClick={() => setShowPasswordChange(true)}
+                  onClick={() => setPanel('password')}
                   className="w-full bg-journal-50 hover:bg-journal-100 text-journal-900 p-3 rounded-lg text-sm font-medium transition-colors"
                 >
                   Change Password
@@ -906,7 +890,7 @@ function DateSelectionModal({ onClose, onSelect }) {
       >
         <div className="p-6 border-b border-journal-50 flex justify-between items-center">
           <h2 className="text-lg font-serif font-medium text-journal-900">New Entry</h2>
-          <button onClick={onClose} className="text-journal-400 hover:text-journal-600">
+          <button onClick={onClose} aria-label="Close" className="-m-3 p-3 text-journal-400 hover:text-journal-600">
             <X size={20} strokeWidth={1.5} />
           </button>
         </div>

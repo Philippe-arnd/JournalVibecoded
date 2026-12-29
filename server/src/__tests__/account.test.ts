@@ -36,6 +36,17 @@ async function fill(user: User) {
     await user.fetch('/api/entries', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entry_date: '2026-01-01', gratitude: 'x' }) });
     await user.fetch('/api/entries/audio/2026-01-02/gratitude_audio', { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: Buffer.from([0, 0, 1, 2, 3]) });
     await a.pg.query(`INSERT INTO milestones (user_id, milestone_type) VALUES ($1, 'first_week')`, [user.id]);
+    // A token that writes, a deleted day with a recording: activity, versions, trash.
+    const { v1 } = await user.token();
+    await v1('POST', '/entries/2026-01-01/append', { section: 'gratitude', text: 'y' });
+    await user.fetch('/api/entries/audio/2026-01-03/gratitude_audio', { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: Buffer.from([0, 0, 1, 2, 3]) });
+    await v1('DELETE', '/entries/2026-01-03');
+    // A connected application (the whole flow is in oauth.test.ts).
+    const client = `https://${user.id}.example/client.json`;
+    await a.pg.query(`INSERT INTO oauth_client (id, client_id, redirect_uris, user_id) VALUES ($1, $1, '{}', $2)`, [client, user.id]);
+    await a.pg.query(`INSERT INTO oauth_consent (id, client_id, user_id, scopes) VALUES ($1, $1, $2, '{}')`, [client, user.id]);
+    await a.pg.query(`INSERT INTO oauth_refresh_token (id, token, client_id, user_id, scopes) VALUES ($1, $1, $1, $2, '{}')`, [client, user.id]);
+    await a.pg.query(`INSERT INTO oauth_access_token (id, token, client_id, user_id, scopes) VALUES ($1, $1, $1, $2, '{}')`, [client, user.id]);
     await a.post('/request-password-reset', { email: user.email });
 }
 const remove = (user: User, body: object) => user.fetch('/api/auth/delete-user', {

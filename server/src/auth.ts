@@ -1,22 +1,42 @@
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { db } from "./db";
 import { sendEmail } from "./utils/send-email";
 import * as schema from "./db/schema";
 import { ALLOWED_ORIGINS } from "./origins";
 import { deleteAccountData } from "./account/deleteAccountData";
+import { OAUTH_DISABLED_PATHS, oauthPlugins } from "./oauth-config";
 
 // Without email nobody could confirm an address: sign-up is refused, never left unverified.
 const canSendEmail = () => !!(process.env.SMTP_HOST || process.env.RESEND_API_KEY);
 const refuse = (message: string) => { throw new APIError("BAD_REQUEST", { message }); };
+
+const baseURL = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+const appUrl = process.env.CLIENT_URL || "http://localhost:5173";
 
 export const auth = betterAuth({
     database: drizzleAdapter(db, {
         provider: "pg",
         schema: schema 
     }),
-    baseURL: process.env.BETTER_AUTH_URL || "http://localhost:3000",
+    baseURL,
+    plugins: [
+        // Personal access tokens. Never set enableSessionForAPIKeys: a token must not act as a
+        // session, or it could reach /api/auth, the recordings and the token management.
+        apiKey({
+            defaultPrefix: "jrn_",
+            rateLimit: { enabled: true, timeWindow: 60_000, maxRequests: 300 },
+        }),
+        // "Connect an application": claude.ai and other MCP clients.
+        ...oauthPlugins(baseURL, appUrl),
+    ],
+    // Tokens are managed by /api/v1/tokens only, which sets their permissions.
+    disabledPaths: [
+        ...["create", "get", "list", "update", "delete", "delete-all-expired-api-keys"].map((p) => `/api-key/${p}`),
+        ...OAUTH_DISABLED_PATHS,
+    ],
     emailAndPassword: {
         enabled: true,
         requireEmailVerification: true,
@@ -32,9 +52,8 @@ export const auth = betterAuth({
     emailVerification: {
         async sendVerificationEmail({ url, user }: { url: string; user: any }) {
              // Append the correct callbackURL to the generated verification link
-             const frontendUrl = process.env.CLIENT_URL || "http://localhost:5173";
              const verificationUrl = new URL(url);
-             verificationUrl.searchParams.set("callbackURL", frontendUrl + "/home");
+             verificationUrl.searchParams.set("callbackURL", appUrl + "/home");
              
              await sendEmail({
                  to: user.email,
@@ -62,6 +81,8 @@ export const auth = betterAuth({
         }),
     },
     trustedOrigins: ALLOWED_ORIGINS,
+    // The default, except under tests, where better-auth turns it off.
+    advanced: { disableOriginCheck: false },
     // better-auth only rate-limits by default when NODE_ENV=production, which the image never
     // set: sign-in was open to brute force. Its built-in stricter rules for sign-in/sign-up/
     // password reset apply on top of this global limit.

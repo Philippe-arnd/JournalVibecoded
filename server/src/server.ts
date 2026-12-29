@@ -8,6 +8,10 @@ import transcribeRouter from "./routes/transcribe";
 import { lensRequests, lensErrors } from "./openlens";
 import { ALLOWED_ORIGINS } from "./origins";
 import { assertEncryptionConfigured } from "./crypto/entryCrypto";
+import { schedulePurge } from "./entries/maintenance";
+import { mcp } from "./mcp";
+import { v1 } from "./v1";
+import { v1Errors } from "./v1/errors";
 import { DRAIN_MS, INFLIGHT_WAIT_MS, isDraining, startDraining, trackInflight, waitForIdle } from "./lifecycle";
 
 const app = express();
@@ -39,14 +43,26 @@ app.use((_req, res, next) => {
 // OpenLens route stats and runtime health: first, so every request counts
 app.use(lensRequests());
 
-const allowedOrigins = ALLOWED_ORIGINS;
-
-app.use(cors({
-    origin: allowedOrigins,
+const allowedHeaders = ["Content-Type", "Authorization", "X-Client", "traceparent", "tracestate", "baggage", "x-openlens-session"];
+const appCors = {
+    origin: ALLOWED_ORIGINS,
     credentials: true,
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "Cookie", "traceparent", "tracestate", "baggage", "x-openlens-session"]
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allowedHeaders,
+    // A save sent while the page closes must not wait for a new preflight.
+    maxAge: 600,
+};
+// Any site may call /api/v1 with a token, never with the app's cookies.
+const tokenCors = { origin: "*", methods: appCors.methods, allowedHeaders, exposedHeaders: ["Retry-After"], maxAge: 600 };
+app.use(cors<express.Request>((req, done) => {
+    const origin = req.headers.origin;
+    const open = req.path.startsWith("/api/v1/") && !!origin && !ALLOWED_ORIGINS.includes(origin);
+    done(null, open ? tokenCors : appCors);
 }));
+
+// Before express.json below, like the archive: they parse a body once they know who sends it.
+app.use("/api/v1", v1);
+app.all("/mcp", ...mcp, v1Errors);
 
 // Before express.json below: an imported day can be larger than its limit, and this router only
 // parses a body once it knows who is sending it.
@@ -66,7 +82,8 @@ app.get("/health", (req, res) => {
     res.status(200).send("OK");
 });
 
-app.all(/^\/api\/auth\/.*/, toNodeHandler(auth));
+// Auth routes, and the public documents that tell an MCP client how to connect.
+app.all([/^\/api\/auth\/.*/, /^\/\.well-known\/oauth-.*/], toNodeHandler(auth));
 
 app.use("/api/entries", entriesRouter);
 // Raw audio body, parsed inside the router — express.json above only claims
@@ -85,6 +102,7 @@ export default app;
 if (process.env.NODE_ENV !== "test") {
     // Refuse to start without a valid ENTRY_ENCRYPTION_KEY rather than fail at the first save.
     assertEncryptionConfigured();
+    schedulePurge();
     const PORT = process.env.PORT || 3000;
     const server = app.listen(PORT, () => {
         console.log(`Server running on port ${PORT}`);

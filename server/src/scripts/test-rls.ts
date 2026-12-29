@@ -1,88 +1,63 @@
-import { db, adminDb, withRLS } from "../db/index";
-import { entries, user } from "../db/schema";
-import { eq, sql } from "drizzle-orm";
-import dotenv from "dotenv";
+// Row level security on a real Postgres (CI): one user must neither read, change nor add rows of
+// another, in any protected table. Exit code 1 on any failure, set-up and clean-up included.
+import "dotenv/config";
+import { sql, type SQL } from "drizzle-orm";
+import { adminDb, withRLS } from "../db/index";
+import { RLS_TABLES } from "../db/schema";
 
-dotenv.config();
+const stamp = Date.now();
+const A = `rls_a_${stamp}`;
+const B = `rls_b_${stamp}`;
+const failures: string[] = [];
+const check = (ok: boolean, what: string) => {
+    console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
+    if (!ok) failures.push(what);
+};
 
-async function testRLS() {
-    console.log("--- RLS ISOLATION TEST ---");
-    
-    const timestamp = Date.now();
-    const userA_id = "test_user_a_" + timestamp;
-    const userB_id = "test_user_b_" + timestamp;
-    const today = new Date().toISOString().split('T')[0];
-
-    try {
-        console.log("1. Creating temporary test users using Admin connection...");
-        // Create User A
-        await adminDb.insert(user).values({
-            id: userA_id,
-            name: "Test User A",
-            email: `a_${timestamp}@test.com`,
-            emailVerified: true,
-            createdAt: new Date(),
-            updatedAt: new Date()
-        });
-        // Create User B
-        await adminDb.insert(user).values({
-            id: userB_id,
-            name: "Test User B",
-            email: `b_${timestamp}@test.com`,
-            emailVerified: true,
-            createdAt: new Date(),
-            updatedAt: new Date()
-        });
-
-        console.log(`2. Creating entry for ${userA_id} using restricted app connection...`);
-        await withRLS(userA_id, async (tx) => {
-            await tx.insert(entries).values({
-                userId: userA_id,
-                entryDate: today,
-                professionalRecap: "Private data for User A"
-            });
-        });
-
-        console.log(`3. Attempting to READ User A's data while logged in as ${userB_id}...`);
-        const resultAsB = await withRLS(userB_id, async (tx) => {
-            return await tx.select().from(entries).where(eq(entries.userId, userA_id));
-        });
-
-        if (resultAsB.length === 0) {
-            console.log("✅ SUCCESS: User B cannot see User A's data (RLS is working).");
-        } else {
-            console.log("❌ FAILURE: User B SAW User A's data!");
-        }
-
-        console.log(`4. Attempting to UPDATE User A's data while logged in as ${userB_id}...`);
-        const updateResult = await withRLS(userB_id, async (tx) => {
-            return await tx.update(entries)
-                .set({ professionalRecap: "HACKED BY B" })
-                .where(eq(entries.userId, userA_id))
-                .returning();
-        });
-
-        if (updateResult.length === 0) {
-            console.log("✅ SUCCESS: User B cannot update User A's data.");
-        } else {
-            console.log("❌ FAILURE: User B UPDATED User A's data!");
-        }
-
-    } catch (error) {
-        console.error("Test failed with error:", error);
-    } finally {
-        console.log("5. Cleaning up test data using Admin connection...");
-        try {
-            // Admin connection bypasses RLS, making cleanup simple
-            await adminDb.delete(entries).where(sql`user_id IN (${userA_id}, ${userB_id})`);
-            await adminDb.delete(user).where(sql`id IN (${userA_id}, ${userB_id})`);
-            console.log("✅ Cleanup successful.");
-        } catch (cleanupError) {
-            console.error("Cleanup failed:", cleanupError);
-        }
-        console.log("--- TEST COMPLETE ---");
-        process.exit(0);
-    }
+// One row of each table for `user`, in an order the foreign keys accept.
+async function fill(tx: any, user: string) {
+    await tx.execute(sql`INSERT INTO entries (user_id, entry_date) VALUES (${user}, '2026-01-01')`);
+    await tx.execute(sql`INSERT INTO milestones (user_id, milestone_type) VALUES (${user}, 'test')`);
+    await tx.execute(sql`INSERT INTO entry_audio (user_id, entry_date, section, data) VALUES (${user}, '2026-01-01', 'gratitude_audio', '\\x00')`);
+    await tx.execute(sql`INSERT INTO activity (user_id, channel, action, date_from, date_to, count) VALUES (${user}, 'token', 'read', '2026-01-01', '2026-01-01', 1)`);
+    await tx.execute(sql`INSERT INTO entry_versions (user_id, activity_id, entry_date, section) SELECT ${user}, id, '2026-01-01', 'gratitude' FROM activity WHERE user_id = ${user}`);
+    await tx.execute(sql`INSERT INTO deleted_entries (user_id, entry_date) VALUES (${user}, '2026-01-01')`);
+    await tx.execute(sql`INSERT INTO deleted_audio (user_id, deleted_entry_id, section, data) SELECT ${user}, id, 'gratitude_audio', '\\x00' FROM deleted_entries WHERE user_id = ${user}`);
 }
 
-testRLS();
+async function main() {
+    for (const id of [A, B]) {
+        await adminDb.execute(sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at) VALUES (${id}, 'RLS test', ${`${id}@example.com`}, true, now(), now())`);
+    }
+    const as = (user: string, query: SQL): Promise<{ rows: unknown[]; rowCount: number | null }> => withRLS(user, (tx) => tx.execute(query));
+    try {
+        await withRLS(A, (tx) => fill(tx, A));
+        for (const name of RLS_TABLES) {
+            const table = sql.identifier(name);
+            const own = await as(A, sql`SELECT 1 FROM ${table} WHERE user_id = ${A}`);
+            check(own.rows.length === 1, `${name}: the owner sees the row`);
+            const seen = await as(B, sql`SELECT 1 FROM ${table} WHERE user_id = ${A}`);
+            check(seen.rows.length === 0, `${name}: another user does not`);
+            const changed = await as(B, sql`UPDATE ${table} SET user_id = user_id WHERE user_id = ${A}`);
+            check(changed.rowCount === 0, `${name}: nor changes it`);
+            const removed = await as(B, sql`DELETE FROM ${table} WHERE user_id = ${A}`);
+            check(removed.rowCount === 0, `${name}: nor deletes it`);
+        }
+        // Writing in someone else's name.
+        const refused = await withRLS(B, (tx) => tx.execute(sql`INSERT INTO milestones (user_id, milestone_type) VALUES (${A}, 'forged')`))
+            .then(() => false, (error: any) => (error.cause ?? error).code === "42501");
+        check(refused, "a row cannot be added in another user's name");
+    } finally {
+        for (const name of [...RLS_TABLES].reverse()) {
+            await adminDb.execute(sql`DELETE FROM ${sql.identifier(name)} WHERE user_id IN (${A}, ${B})`);
+        }
+        await adminDb.execute(sql`DELETE FROM "user" WHERE id IN (${A}, ${B})`);
+    }
+    if (failures.length > 0) throw new Error(`${failures.length} checks failed`);
+    console.log("RLS OK");
+}
+
+main().then(() => process.exit(0), (error) => {
+    console.error("RLS NOT OK:", error?.cause?.message ?? error.message);
+    process.exit(1);
+});

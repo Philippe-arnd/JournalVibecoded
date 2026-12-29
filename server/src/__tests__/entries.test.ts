@@ -1,9 +1,11 @@
+// The older routes, on a mocked database: shapes and refusals. Writes and deletes are in
+// legacy-routes.test.ts, on a real one.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
 import app from '../server';
 import { auth } from '../auth';
 import { withRLS } from '../db';
-import { isServerEncryptedText, openText, encryptText, sealAudio, openAudio, packAudio } from '../crypto/entryCrypto';
+import { encryptText, sealAudio, openAudio, packAudio } from '../crypto/entryCrypto';
 
 // The client's plain packed audio format: [0][mime length][mime][bytes].
 const plainAudio = (bytes: number[]) => Buffer.concat([Buffer.from([0]), packAudio('audio/webm', Buffer.from(bytes))]);
@@ -40,7 +42,7 @@ function fakeTx(results: any[]) {
         q.then = (resolve: any, reject: any) => Promise.resolve(results.shift()).then(resolve, reject);
         return q;
     };
-    const tx: any = {};
+    const tx: any = { execute: async () => {} }; // the lock of the day
     for (const m of ['select', 'insert', 'update', 'delete']) {
         tx[m] = (arg?: any) => builder()[m](arg);
     }
@@ -107,42 +109,6 @@ describe('Entries Routes', () => {
         expect(withRLS).not.toHaveBeenCalled();
     });
 
-    it('POST /api/entries should create an entry and answer in the list shape', async () => {
-        (auth.api.getSession as any).mockResolvedValue(mockSession);
-        const saved = { id: '1', userId: 'user-1', entryDate: '2026-01-01', professionalRecap: 'New work',
-            'legacy:professional_recap_audio': false, 'legacy:personal_recap_audio': false, 'legacy:learning_reflections_audio': false, 'legacy:gratitude_audio': false };
-        // upsert, then the list query and its audio query
-        const { tx, calls } = fakeTx([undefined, [saved], []]);
-        (withRLS as any).mockImplementation(async (_userId: string, cb: any) => cb(tx));
-
-        const response = await request(app)
-            .post('/api/entries')
-            .send({ entry_date: '2026-01-01', professional_recap: 'New work' });
-
-        expect(response.status).toBe(200);
-        expect(response.body).toEqual({ id: '1', userId: 'user-1', entryDate: '2026-01-01', professionalRecap: 'New work', audioSections: [] });
-        // Stored sealed with the server key, never in clear.
-        const inserted = calls.find(([m]) => m === 'values')![1];
-        expect(isServerEncryptedText(inserted.professionalRecap)).toBe(true);
-        expect(openText(inserted.professionalRecap)).toBe('New work');
-    });
-
-    it('POST /api/entries stores text in the stored format as ordinary text', async () => {
-        (auth.api.getSession as any).mockResolvedValue(mockSession);
-        const { tx, calls } = fakeTx([undefined, [], []]);
-        (withRLS as any).mockImplementation(async (_userId: string, cb: any) => cb(tx));
-
-        const text = encryptText('something else');
-        const response = await request(app)
-            .post('/api/entries')
-            .send({ entry_date: '2026-01-01', gratitude: text, ai_feedback: text });
-
-        expect(response.status).toBe(200);
-        const inserted = calls.find(([m]) => m === 'values')![1];
-        expect(openText(inserted.gratitude)).toBe(text);
-        expect(openText(inserted.aiFeedback)).toBe(text);
-    });
-
     it('POST /api/entries rejects a legacy recording that is not a data URL', async () => {
         (auth.api.getSession as any).mockResolvedValue(mockSession);
 
@@ -152,27 +118,6 @@ describe('Entries Routes', () => {
 
         expect(response.status).toBe(400);
         expect(withRLS).not.toHaveBeenCalled(); // the text is not half saved
-    });
-
-    it('POST /api/entries moves legacy audio fields from older clients to entry_audio', async () => {
-        (auth.api.getSession as any).mockResolvedValue(mockSession);
-        // entry upsert, audio upsert, legacy column clear, list, list audio
-        const { tx, calls } = fakeTx([undefined, undefined, undefined, [], []]);
-        (withRLS as any).mockImplementation(async (_userId: string, cb: any) => cb(tx));
-
-        const audio = 'data:audio/webm;base64,ZmFrZS1hdWRpby1kYXRh';
-        const response = await request(app)
-            .post('/api/entries')
-            .send({ entry_date: '2026-01-01', professional_recap_audio: audio });
-
-        expect(response.status).toBe(200);
-        const stored = calls.filter(([m]) => m === 'values').map(([, v]) => v).find((v) => v.section)!;
-        expect(stored.section).toBe('professional_recap_audio');
-        expect(stored.data[0]).toBe(0x81);
-        expect([...openAudio(stored.data)]).toEqual([...plainAudio([...Buffer.from('fake-audio-data')])]);
-        const sets = calls.filter(([m]) => m === 'set').map(([, v]) => v);
-        expect(sets.some((v) => v.professionalRecapAudio === null)).toBe(true);
-        expect(sets.every((v) => v.professionalRecapAudio !== audio)).toBe(true);
     });
 
     it('POST /api/entries should reject an oversized audio field', async () => {
@@ -185,17 +130,6 @@ describe('Entries Routes', () => {
         expect(response.status).toBe(400);
         expect(response.body.error).toMatch(/gratitude_audio/);
         expect(withRLS).not.toHaveBeenCalled();
-    });
-
-    it('DELETE /api/entries/:id deletes the entry and that day\'s recordings', async () => {
-        (auth.api.getSession as any).mockResolvedValue(mockSession);
-        const { tx, calls } = fakeTx([[{ entryDate: '2026-01-01' }], undefined]);
-        (withRLS as any).mockImplementation(async (_userId: string, cb: any) => cb(tx));
-
-        const response = await request(app).delete('/api/entries/1');
-        expect(response.status).toBe(200);
-        expect(response.body).toEqual({ success: true });
-        expect(calls.filter(([m]) => m === 'delete')).toHaveLength(2);
     });
 
     describe('audio', () => {

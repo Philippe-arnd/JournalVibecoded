@@ -78,6 +78,23 @@ jobs:
       warn-only: false
       show-openssf-scorecard: true
 
+  # The public API only grows: other people's programs call it (docs/api.md).
+  api-contract:
+    name: API contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "$BASE"
+          if git show "$BASE:docs/openapi.json" > /tmp/before.json 2>/dev/null; then
+            node scripts/check-api-compat.mjs /tmp/before.json docs/openapi.json
+          else
+            echo "No API on the base branch yet."
+          fi
+
   # A job-level filter rather than `paths:`, which only filters whole workflows.
   changes:
     runs-on: ubuntu-latest
@@ -117,7 +134,7 @@ jobs:
         run: docker compose ps -a; docker compose logs --tail=100
 
   gate:
-    needs: [validation, security-performance, dependency-review, changes, self-host]
+    needs: [validation, security-performance, dependency-review, api-contract, changes, self-host]
     if: always()
     runs-on: ubuntu-latest
     steps:

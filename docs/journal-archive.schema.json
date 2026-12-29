@@ -44,6 +44,15 @@
           "item": { "type": "string", "description": "A field of the entry, or \"<section> recording\"." }
         }
       }
+    },
+    "recordingsNotIncluded": {
+      "type": "array",
+      "description": "Only in a journal.json written without the recordings (mirror.md): the ones it leaves out.",
+      "items": {
+        "type": "object",
+        "required": ["date", "section"],
+        "properties": { "date": { "$ref": "#/$defs/date" }, "section": { "$ref": "#/$defs/section" } }
+      }
     }
   },
   "$defs": {

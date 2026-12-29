@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, Sparkles, Feather, Lock, Layout, Code2, Calendar, ChevronDown, Mic, Smartphone, Lightbulb, ShieldCheck, Flame, Settings, List, Plus, Play } from 'lucide-react';
+import { ArrowRight, Sparkles, Feather, Lock, Layout, Code2, Calendar, ChevronDown, Mic, Smartphone, Plug, ShieldCheck, Flame, Settings, List, Plus, Play } from 'lucide-react';
 import Logo from '../components/Logo';
 import { SOURCE_URL, isHostedByMaintainer } from '../source';
 
@@ -146,7 +146,7 @@ export default function LandingView() {
             <FeatureCard 
               icon={<Layout className="text-journal-accent" />}
               title="Guided 4-Step Flow"
-              desc="Professional, Personal, Learning, and Gratitude. A simple framework to capture what matters in minutes."
+              desc="Professional, Personal, Learning, and Gratitude. Capture what matters in minutes, with a few short ideas to start from."
             />
             <FeatureCard 
               icon={<Mic className="text-purple-500" />}
@@ -169,9 +169,9 @@ export default function LandingView() {
               desc="Install it on your phone or desktop. It opens instantly, saves as you go, and your timeline loads even with a weak connection."
             />
             <FeatureCard 
-              icon={<Lightbulb className="text-amber-500" />}
-              title="Daily Insights"
-              desc="A few short ideas on mindset, focus, and wellbeing to start your reflection with a fresh angle."
+              icon={<Plug className="text-amber-500" />}
+              title="Connect Your Own Tools"
+              desc="If you choose to, let your AI assistant, a script or another app read your journal or add to it. Off by default, cut off in one click, and what they write can be undone."
             />
           </div>
         </div>
@@ -249,7 +249,7 @@ export default function LandingView() {
            </div>
            <div className="grid sm:grid-cols-2 gap-6 text-left">
               <PrivacyPoint title="Self-hosted" desc="The app, the database, and the speech-to-text engine all run on our own server." />
-              <PrivacyPoint title="No AI training, no resale" desc="Your entries and recordings are never sent to an AI provider and never sold." />
+              <PrivacyPoint title="No AI training, no resale" desc="The app never sends your entries or recordings to an AI provider, and they are never sold. Only a tool you connect yourself can read them." />
               <PrivacyPoint title="Encrypted where it's stored" desc={`A stolen copy of the database or of a backup cannot be read.${isHostedByMaintainer() ? ' The maintainer commits never to use the key to read your journal.' : ''}`} />
               <PrivacyPoint title="Anonymous statistics" desc="No cookie, no screen recording, no account id. They tell which features are useful, never who uses them." />
               <PrivacyPoint title="Yours to take away" desc="Export your whole journal, recordings included, as files you can open without the app. Import them here or on another server. Delete your account whenever you like." />

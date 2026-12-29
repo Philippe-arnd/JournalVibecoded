@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react'
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext';
 import { entryService } from './services/entryService';
+import { authorizationUrl } from './utils/authorizationUrl';
 import { getLocalDateStr } from './utils/date';
 import LandingView from './views/LandingView';
 import LoginView from './views/LoginView';
@@ -15,6 +16,7 @@ const HomeView = lazy(loadHomeView);
 const EntryCreationView = lazy(loadEntryCreationView);
 const PrivacyPolicyView = lazy(() => import('./views/PrivacyPolicyView'));
 const TermsOfServiceView = lazy(() => import('./views/TermsOfServiceView'));
+const ConnectView = lazy(() => import('./views/ConnectView'));
 const UpdatePasswordView = lazy(() => import('./views/UpdatePasswordView'));
 
 // A returning user lands straight on /home or /create: download that chunk while the session
@@ -37,9 +39,9 @@ function App() {
   // Read through a ref so loadData does not depend on `entries`: depending on entries.length
   // (or on the `user` object, which is a new reference on every session refetch) recreated
   // loadData after each load and re-triggered the effect below, i.e. 2-5 identical
-  // GET /api/entries (and full re-decryption) on every page load.
+  // GET /api/v1/sync (and full re-decryption) on every page load.
   const hasEntriesRef = useRef(false);
-  // A call made while a load is in flight joins it instead of firing another GET /api/entries
+  // A call made while a load is in flight joins it instead of firing another GET /api/v1/sync
   // (App's initial load and AuthenticatedHome's refresh-on-mount otherwise run back to back).
   // After a write, pass { fresh: true }: the load then starts once the one in flight is done, so
   // a request issued before the write can neither be reused nor overwrite the fresh result.
@@ -89,7 +91,7 @@ function App() {
   }, [userId]);
 
   // Puts an entry the server just returned into the list right away, so the timeline shows it
-  // without waiting for the full GET /api/entries + decryption of every entry (2-3s on mobile).
+  // without waiting for the full GET /api/v1/sync + decryption of every entry (2-3s on mobile).
   const upsertEntry = useCallback((entry) => {
     if (!entry?.entry_date) return;
     hasEntriesRef.current = true;
@@ -130,7 +132,8 @@ function App() {
     <Routes>
       {/* Public Routes */}
       <Route path="/" element={user ? <Navigate to="/home" replace /> : <LandingView />} />
-      <Route path="/login" element={user ? <Navigate to="/home" replace /> : <LoginView mode="login" />} />
+      <Route path="/connect" element={<ConnectView user={user} />} />
+      <Route path="/login" element={user ? <AfterSignIn /> : <LoginView mode="login" />} />
       <Route path="/signup" element={user ? <Navigate to="/home" replace /> : <LoginView mode="signup" />} />
       <Route path="/privacy" element={<PrivacyPolicyView />} />
       <Route path="/terms" element={<TermsOfServiceView />} />
@@ -164,6 +167,13 @@ function App() {
     </Routes>
     </Suspense>
   );
+}
+
+// An application is waiting to be connected: go on with that, not to the timeline.
+function AfterSignIn() {
+  const next = authorizationUrl(useLocation().search);
+  useEffect(() => { if (next) window.location.replace(next); }, [next]);
+  return next ? <PageLoader /> : <Navigate to="/home" replace />;
 }
 
 // /update-password without a token (with one, App shows the form before the routes): better-auth
@@ -200,10 +210,10 @@ function AuthenticatedHome({ entries, refreshData, loading }) {
     navigate('/create', { state: { entry } });
   };
 
-  const handleDeleteEntry = async (id) => {
-    if (window.confirm('Are you sure you want to delete this entry?')) {
+  const handleDeleteEntry = async (date) => {
+    if (window.confirm('Delete this day and its recordings? For 30 days you can bring it back from Settings, Recently deleted.')) {
       try {
-        await entryService.deleteEntry(id);
+        await entryService.deleteEntry(date);
         await refreshData(true, { fresh: true });
       } catch (error) {
         console.error('Failed to delete:', error);
@@ -228,7 +238,7 @@ function AuthenticatedHome({ entries, refreshData, loading }) {
         onStartNew={handleStartNew}
         onEdit={handleEditEntry}
         onDelete={handleDeleteEntry}
-        onImported={() => refreshData(true, { fresh: true })}
+        onChanged={() => refreshData(true, { fresh: true })}
       />
     </div>
   );
