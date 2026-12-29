@@ -13,11 +13,13 @@ A personal journaling PWA that makes daily reflection an easy habit: a guided 4-
 -   **Private**: transcription runs on our own server (no third-party AI); text and audio are encrypted at rest (AES-256-GCM) with a key the server holds, which protects a stolen copy and is not end-to-end encryption; usage statistics are anonymous, without cookies, and never include content.
 -   **Timeline, calendar and streaks**, with an encrypted local cache so the timeline shows at once.
 -   **Yours to take away**: export the whole journal, recordings included, as a ZIP readable without the app, and import it into any instance ([format](docs/journal-archive.md)). Delete your account and all its data from the settings.
+-   **Open to your own tools, if you want**: a documented [API](docs/api.md), an MCP server that claude.ai and other AI assistants connect to in a few clicks, and a [script that copies your text](docs/mirror.md) to your own folder every day. Off by default; everything they do is listed and can be undone.
+-   **Nothing lost by mistake**: a deleted day can be brought back for 30 days.
 -   **Installable PWA** with an offline app shell.
 
 ## 🚫 What it does not do
 
--   **No AI coach.** The "Insights" are a fixed library of short texts. Nothing you write is analysed.
+-   **No AI coach.** The "Insights" are a fixed library of short texts. The app analyses nothing you write.
 -   **No end-to-end encryption.** The server holds the key, and needs the audio to transcribe it.
 -   **No sharing, no offline writing, no reminders.**
 
@@ -46,6 +48,8 @@ No outside account is needed: email and dictation are optional. [The guide](docs
 
 -   [`CLAUDE.md`](CLAUDE.md): architecture, deployment (Coolify, zero-downtime rules), encryption, backups. The reference for contributors and agents.
 -   [`docs/self-hosting.md`](docs/self-hosting.md): install, back up, restore, upgrade.
+-   [`docs/api.md`](docs/api.md): the API and MCP, with tokens. [`docs/build-a-front-end.md`](docs/build-a-front-end.md): your own interface, from a sandbox.
+-   [`docs/mirror.md`](docs/mirror.md): keep a copy of the text, automatically.
 -   [`docs/journal-archive.md`](docs/journal-archive.md): the export format, for people and programs that want to read it.
 -   [`docs/`](docs/): incident notes and progress log; [`docs/archive/bmad-output/`](docs/archive/bmad-output/) holds the original B-MAD planning documents (January 2026, no longer up to date).
 

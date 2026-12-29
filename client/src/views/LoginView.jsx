@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { Loader2, ArrowLeft, Mail } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { authorizationUrl } from '../utils/authorizationUrl';
 import Logo from '../components/Logo';
 import PasswordInput from '../components/PasswordInput';
 import PasswordConfirmation from '../components/PasswordConfirmation';
@@ -82,8 +83,8 @@ export default function LoginView({ mode = 'login' }) {
         if (result?.error) {
           setError(result.error.message || 'Invalid email or password');
         } else {
-          // Explicit redirect on success
-          navigate('/home');
+          // Explicit redirect on success, unless an application waits to be connected (App, AfterSignIn)
+          if (!authorizationUrl(window.location.search)) navigate('/home');
         }
       }
     } catch {

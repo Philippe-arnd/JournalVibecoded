@@ -6,31 +6,34 @@
 // copy kept outside the server. ALLOW_UNREADABLE: values known to be unreadable already.
 import { eq, sql } from "drizzle-orm";
 import { adminDb } from "../db/index";
-import { entries, entryAudio } from "../db/schema";
+import { deletedAudio, deletedEntries, entries, entryAudio, entryVersions, RLS_TABLES } from "../db/schema";
 import { AUDIO_SERVER_V1, assertEncryptionConfigured, audioToPacked, dataUrlToPacked, isServerEncryptedText, toPlaintext } from "../crypto/entryCrypto";
 
 const TEXTS = ["professionalRecap", "personalRecap", "learningReflections", "gratitude", "aiFeedback", "aiCitedEntries"] as const;
 const OLD_AUDIO = ["professionalRecapAudio", "personalRecapAudio", "learningReflectionsAudio", "gratitudeAudio"] as const;
-const PROTECTED = ["entries", "entry_audio", "milestones"];
+// Tables added since the first release: a dump from before does not have them.
+const RECENT = new Set<string>(["activity", "entry_versions", "deleted_entries", "deleted_audio"]);
 
 async function main() {
     assertEncryptionConfigured();
     const problems: string[] = [];
 
-    const count = async (table: string) =>
-        Number((await adminDb.execute(sql`SELECT count(*) AS n FROM ${sql.identifier(table)}`)).rows[0].n);
-    for (const table of ["user", ...PROTECTED]) {
-        const n = await count(table);
-        console.log(`${table}: ${n} rows`);
-        if (n === 0 && (table === "user" || table === "entries")) problems.push(`table ${table} is empty`);
-    }
-
     const { rows } = await adminDb.execute(sql`
         SELECT c.relname, c.relrowsecurity AND c.relforcerowsecurity AS forced,
                EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid) AS policy
         FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'`);
+    const tableOf = (name: string) => rows.find((r) => r.relname === name);
+    const older = [...RECENT].every((name) => !tableOf(name));
+    if (older) console.log("made before the trash and the activity log existed");
+    const PROTECTED = RLS_TABLES.filter((name) => !(older && RECENT.has(name)));
+
+    for (const table of ["user", ...PROTECTED]) {
+        const n = Number((await adminDb.execute(sql`SELECT count(*) AS n FROM ${sql.identifier(table)}`)).rows[0].n);
+        console.log(`${table}: ${n} rows`);
+        if (n === 0 && (table === "user" || table === "entries")) problems.push(`table ${table} is empty`);
+    }
     for (const table of PROTECTED) {
-        const found = rows.find((r) => r.relname === table);
+        const found = tableOf(table);
         if (!found?.forced || !found.policy) problems.push(`table ${table} has no row level security`);
     }
 
@@ -44,9 +47,7 @@ async function main() {
             unreadable++;
         }
     };
-    // One row at a time: recordings can be large.
-    for (const { id } of await adminDb.select({ id: entries.id }).from(entries)) {
-        const [row] = await adminDb.select().from(entries).where(eq(entries.id, id));
+    const checkRow = (row: Record<string, any>) => {
         for (const key of TEXTS) {
             const value = row[key];
             if (value) check(!isServerEncryptedText(value), () => toPlaintext(value));
@@ -55,10 +56,29 @@ async function main() {
             const value = row[key];
             if (value) check(true, () => dataUrlToPacked(toPlaintext(value)));
         }
+    };
+    const checkAudio = (data: Buffer) => check(data[0] !== AUDIO_SERVER_V1, () => audioToPacked(data));
+    // One row at a time: recordings can be large.
+    for (const { id } of await adminDb.select({ id: entries.id }).from(entries)) {
+        const [row] = await adminDb.select().from(entries).where(eq(entries.id, id));
+        checkRow(row);
     }
     for (const { id } of await adminDb.select({ id: entryAudio.id }).from(entryAudio)) {
         const [{ data }] = await adminDb.select({ data: entryAudio.data }).from(entryAudio).where(eq(entryAudio.id, id));
-        check(data[0] !== AUDIO_SERVER_V1, () => audioToPacked(data));
+        checkAudio(data);
+    }
+    if (!older) {
+        for (const { entry } of await adminDb.select({ entry: deletedEntries.entry }).from(deletedEntries)) {
+            if (entry) checkRow(entry as Record<string, any>);
+        }
+        for (const { content } of await adminDb.select({ content: entryVersions.content }).from(entryVersions)) {
+            // What could not be read when it was replaced is kept as it was: not a fault of the backup.
+            if (content && isServerEncryptedText(content)) check(false, () => toPlaintext(content));
+        }
+        for (const { id } of await adminDb.select({ id: deletedAudio.id }).from(deletedAudio)) {
+            const [{ data }] = await adminDb.select({ data: deletedAudio.data }).from(deletedAudio).where(eq(deletedAudio.id, id));
+            checkAudio(data);
+        }
     }
     console.log(`texts and recordings: ${readable} readable, ${unreadable} unreadable`);
     console.log(old > 0

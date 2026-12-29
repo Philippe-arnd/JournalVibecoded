@@ -1,12 +1,17 @@
 import { Router, raw } from "express";
 import { withRLS } from "../db";
 import { entries, entryAudio } from "../db/schema";
-import { eq, and, desc, gte, getTableColumns, sql } from "drizzle-orm";
+import { eq, and, desc, gte, getTableColumns } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth";
 import { lensCapture, reportable } from "../openlens";
-import { sealText, openText, sealAudio, openAudio, encryptAudio, dataUrlToPacked, legacyAudioToPayload, InvalidAudioError } from "../crypto/entryCrypto";
-import { TEXT_FIELDS, TEXT_COLUMNS, AUDIO_SECTIONS, AUDIO_SECTION_NAMES, isAudioSection, type AudioSection } from "../db/entryFields";
+import { openText, sealAudio, openAudio, encryptAudio, dataUrlToPacked, legacyAudioToPayload, InvalidAudioError } from "../crypto/entryCrypto";
+import { isDate } from "../entries/dates";
+import { LEGACY_PRESENCE, LIST_COLUMNS, splitRow } from "../entries/rows";
+import { deleteDay, lockDay, saveColumns, type Ctx } from "../entries/service";
+import { TEXT_FIELDS, TEXT_COLUMNS, AUDIO_SECTIONS, AUDIO_SECTION_NAMES, isAudioSection, type AudioSection, type TextColumn } from "../db/entryFields";
 
+// The routes of web clients from before /api/v1, still open on some phones, and the recordings,
+// which stay out of the public API. New text operations go in src/v1/operations.ts.
 const router = Router();
 
 router.use(requireAuth);
@@ -26,19 +31,9 @@ function findOversizedAudioField(body: any): string | null {
 
 // Encrypted recordings: 60s at 32kbps is ~240KB; generous for Safari's mp4/AAC.
 const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ctxOf = (req: any): Ctx => ({ userId: req.session.user.id, actor: { channel: "web" } });
 
-// Every column but the legacy audio ones: the list never ships recordings (they made GET
-// /api/entries several MB and the client decrypted all of them on each load). Each entry instead
-// says which sections have a recording (`audioSections`), fetched one at a time on playback.
 const ALL_COLUMNS = getTableColumns(entries);
-const LIST_COLUMNS = Object.fromEntries(
-    Object.entries(ALL_COLUMNS).filter(([key]) => !Object.values(AUDIO_SECTIONS).includes(key as any)),
-) as Omit<typeof ALL_COLUMNS, (typeof AUDIO_SECTIONS)[AudioSection]>;
-// Presence only, computed in SQL: the legacy values themselves never leave the database here.
-const LEGACY_PRESENCE = Object.fromEntries(
-    AUDIO_SECTION_NAMES.map((section) => [`legacy:${section}`, sql<boolean>`${ALL_COLUMNS[AUDIO_SECTIONS[section]]} IS NOT NULL`]),
-);
 
 async function listEntries(tx: any, userId: string, filter: { since?: Date | null; date?: string } = {}) {
     const where = and(
@@ -61,16 +56,8 @@ async function listEntries(tx: any, userId: string, filter: { since?: Date | nul
         v2ByDate.get(row.entryDate)!.add(row.section);
     }
     return rows.map((row: any) => {
-        const sections = new Set(v2ByDate.get(row.entryDate) || []);
-        const entry: Record<string, any> = {};
-        for (const [key, value] of Object.entries(row)) {
-            if (key.startsWith("legacy:")) {
-                if (value) sections.add(key.slice("legacy:".length));
-            } else {
-                entry[key] = value;
-            }
-        }
-        return { ...openEntryText(entry), audioSections: [...sections] };
+        const { entry, audioSections } = splitRow(row, v2ByDate.get(row.entryDate));
+        return { ...openEntryText(entry), audioSections };
     });
 }
 
@@ -85,6 +72,7 @@ function openEntryText<T extends Record<string, any>>(entry: T): T {
 // Upserts one section's recording (already sealed with the server key) and clears the legacy
 // column. Shared by PUT /audio and by older clients still POSTing audio.
 async function saveSectionAudio(tx: any, userId: string, date: string, section: AudioSection, data: Buffer, now: Date) {
+    await lockDay(tx, userId, date);
     await tx.insert(entryAudio)
         .values({ userId, entryDate: date, section, data, updatedAt: now })
         .onConflictDoUpdate({
@@ -134,7 +122,7 @@ router.get("/", async (req: any, res) => {
 // yet (scripts/migrate-encryption.ts) are converted on the fly.
 router.get("/audio/:date/:section", async (req: any, res) => {
     const { date, section } = req.params;
-    if (!DATE_RE.test(date) || !isAudioSection(section)) {
+    if (!isDate(date) || !isAudioSection(section)) {
         return res.status(400).json({ error: "Invalid audio reference" });
     }
     try {
@@ -167,7 +155,7 @@ router.put(
     raw({ type: "application/octet-stream", limit: MAX_AUDIO_BYTES }),
     async (req: any, res) => {
         const { date, section } = req.params;
-        if (!DATE_RE.test(date) || !isAudioSection(section)) {
+        if (!isDate(date) || !isAudioSection(section)) {
             return res.status(400).json({ error: "Invalid audio reference" });
         }
         if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
@@ -201,17 +189,19 @@ router.post("/", async (req: any, res) => {
             return res.status(400).json({ error: `${oversizedField} exceeds the maximum allowed size` });
         }
 
-        if (!DATE_RE.test(entryDate)) {
+        if (!isDate(entryDate)) {
             return res.status(400).json({ error: "Invalid entry_date" });
         }
 
         const now = new Date();
         // Text arrives in clear over TLS and is stored sealed with the server key. Undefined fields
-        // are left untouched.
-        const entryData: Record<string, any> = { userId, entryDate, completed: body.completed || false, updatedAt: now };
+        // are left untouched; `completed` is worked out by the server.
+        const changes: Partial<Record<TextColumn, string | null>> = {};
         for (const column of TEXT_COLUMNS) {
             const value = body[TEXT_FIELDS[column]];
-            if (value !== undefined) entryData[column] = sealText(value);
+            if (value === undefined) continue;
+            if (value !== null && typeof value !== "string") return res.status(400).json({ error: `Invalid ${TEXT_FIELDS[column]}` });
+            changes[column] = value;
         }
         // Bundles from before binary audio storage still send recordings as data URLs: they
         // go to entry_audio like any other recording.
@@ -220,10 +210,7 @@ router.post("/", async (req: any, res) => {
             .map((section) => ({ section, data: encryptAudio(dataUrlToPacked(body[section])) }));
 
         const result = await withRLS(userId, async (tx) => {
-            // One statement on the (user_id, entry_date) unique constraint.
-            const { userId: _u, entryDate: _d, ...changes } = entryData;
-            await tx.insert(entries).values(entryData)
-                .onConflictDoUpdate({ target: [entries.userId, entries.entryDate], set: changes });
+            await saveColumns(tx, ctxOf(req), entryDate, changes);
             for (const { section, data } of legacyAudio) {
                 await saveSectionAudio(tx, userId, entryDate, section, data, now);
             }
@@ -242,23 +229,15 @@ router.post("/", async (req: any, res) => {
     }
 });
 
-// Delete entry
+// Moves the day to the trash, recordings included.
 router.delete("/:id", async (req: any, res) => {
     try {
         const { id } = req.params;
         const userId = req.session.user.id;
         await withRLS(userId, async (tx) => {
-            const deleted = await tx.delete(entries)
-                .where(and(
-                    eq(entries.id, id),
-                    eq(entries.userId, userId)
-                ))
-                .returning({ entryDate: entries.entryDate });
-            // Recordings are keyed by day: deleting the day's entry deletes them too.
-            for (const { entryDate } of deleted || []) {
-                await tx.delete(entryAudio)
-                    .where(and(eq(entryAudio.userId, userId), eq(entryAudio.entryDate, entryDate)));
-            }
+            const [row] = await tx.select({ date: entries.entryDate }).from(entries)
+                .where(and(eq(entries.id, id), eq(entries.userId, userId)));
+            if (row) await deleteDay(tx, ctxOf(req), row.date);
         });
         res.json({ success: true });
     } catch (error) {

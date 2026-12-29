@@ -94,7 +94,7 @@ describe('export', () => {
         const [old, day, audioOnly] = journal.days;
         expect(old.entry).toMatchObject({ professionalRecap: 'old text', completed: false, createdAt: null });
         expect(old.recordings).toEqual([{ section: 'learningReflections', file: 'audio/2025-12-31-learning.webm', mimeType: 'audio/webm', size: 3000 }]);
-        expect(day.entry).toMatchObject({ gratitude: 'jenc1: typed by hand', personalRecap: '', completed: true, aiCitedEntries: '["x"]' });
+        expect(day.entry).toMatchObject({ gratitude: 'jenc1: typed by hand', personalRecap: null, completed: false, aiCitedEntries: '["x"]' });
         expect(audioOnly).toMatchObject({ entry: null, recordings: [{ section: 'personalRecap', mimeType: '' }] });
         expect(journal.milestones).toEqual([{ type: 'first_week', achievedAt: '2026-01-07T10:00:00.123Z' }]);
 

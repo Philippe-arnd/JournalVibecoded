@@ -5,6 +5,8 @@
   "scripts": {
     "test:server": "cd server && npm test",
     "test:client": "cd client && npm test",
+    "sandbox": "npm run sandbox --prefix server",
+    "docs:generate": "npm run docs:generate --prefix server",
     "test:infra": "tsx scripts/validate-deployment.ts",
     "test:all": "npm run test:infra && npm run test:client && npm run test:server",
     "lint:client": "cd client && npm run lint"

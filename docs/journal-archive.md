@@ -49,12 +49,14 @@ Described by [`journal-archive.schema.json`](journal-archive.schema.json).
 - Texts are HTML, as the editor writes them. A program that shows them must clean them first.
 - `entry` is `null` for a day that only has recordings.
 - `unreadable` lists what the server could not decrypt. Those texts are `null` and those recordings are absent.
+- `recordingsNotIncluded` is only in a `journal.json` written without the recordings, by the [mirror](mirror.md): it lists the ones left out.
 
 ## Importing
 
 - The app checks the whole file before it adds anything. A damaged, incomplete or foreign file changes nothing.
 - Days that already have an entry or a recording are left as they are, and listed. Importing the same file twice adds nothing the second time.
 - Days are added one by one, each complete. If the connection drops, import the same file again: the missing days are added.
+- A `journal.json` alone can be imported too, for the texts. Import a ZIP first if you have one: days already there are skipped.
 - Limits: 3 MB per recording (as in the app) and 32 MB per day.
 
 ## Compatibility

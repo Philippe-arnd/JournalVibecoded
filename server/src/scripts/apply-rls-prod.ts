@@ -1,43 +1,22 @@
 import { adminDb } from "../db/index";
 import { sql } from "drizzle-orm";
+import { RLS_TABLES } from "../db/schema";
 
 async function applyRLS() {
     console.log("[RLS] Applying Row Level Security policies using Admin connection...");
     try {
-        await adminDb.execute(sql`
-            -- Enable RLS
-            ALTER TABLE "entries" ENABLE ROW LEVEL SECURITY;
-            ALTER TABLE "entries" FORCE ROW LEVEL SECURITY;
-            ALTER TABLE "milestones" ENABLE ROW LEVEL SECURITY;
-            ALTER TABLE "milestones" FORCE ROW LEVEL SECURITY;
-            ALTER TABLE "entry_audio" ENABLE ROW LEVEL SECURITY;
-            ALTER TABLE "entry_audio" FORCE ROW LEVEL SECURITY;
-
-            -- Create policies idempotently
-            DO $$ 
-            BEGIN
-                IF NOT EXISTS (SELECT 1 FROM pg_policy WHERE polname = 'entries_isolation_policy') THEN
-                    CREATE POLICY entries_isolation_policy ON "entries" 
-                    FOR ALL TO public 
-                    USING (user_id = current_setting('app.current_user_id', true)) 
-                    WITH CHECK (user_id = current_setting('app.current_user_id', true));
-                END IF;
-
-                IF NOT EXISTS (SELECT 1 FROM pg_policy WHERE polname = 'milestones_isolation_policy') THEN
-                    CREATE POLICY milestones_isolation_policy ON "milestones" 
-                    FOR ALL TO public 
-                    USING (user_id = current_setting('app.current_user_id', true)) 
-                    WITH CHECK (user_id = current_setting('app.current_user_id', true));
-                END IF;
-
-                IF NOT EXISTS (SELECT 1 FROM pg_policy WHERE polname = 'entry_audio_isolation_policy') THEN
-                    CREATE POLICY entry_audio_isolation_policy ON "entry_audio"
-                    FOR ALL TO public
-                    USING (user_id = current_setting('app.current_user_id', true))
-                    WITH CHECK (user_id = current_setting('app.current_user_id', true));
-                END IF;
-            END $$;
-        `);
+        for (const table of RLS_TABLES) {
+            const name = sql.identifier(table);
+            const policy = `${table}_isolation_policy`;
+            await adminDb.execute(sql`ALTER TABLE ${name} ENABLE ROW LEVEL SECURITY`);
+            await adminDb.execute(sql`ALTER TABLE ${name} FORCE ROW LEVEL SECURITY`);
+            const { rows } = await adminDb.execute(sql`SELECT 1 FROM pg_policy WHERE polname = ${policy} AND polrelid = ${table}::regclass`);
+            if (rows.length > 0) continue;
+            await adminDb.execute(sql`
+                CREATE POLICY ${sql.identifier(policy)} ON ${name} FOR ALL TO public
+                USING (user_id = current_setting('app.current_user_id', true))
+                WITH CHECK (user_id = current_setting('app.current_user_id', true))`);
+        }
         console.log("[RLS] Policies applied successfully.");
 
         // Tables are created by the migrations at boot (src/scripts/migrate.ts), as the admin role. Grant the app role
@@ -49,6 +28,8 @@ async function applyRLS() {
             await adminDb.execute(sql.raw(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${quoted}`));
             await adminDb.execute(sql.raw(
                 `ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${quoted}`));
+            // The numbered ids (activity, entry_versions) come from sequences.
+            await adminDb.execute(sql.raw(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${quoted}`));
             console.log("[RLS] Table privileges granted to the app role.");
         }
     } catch (error) {

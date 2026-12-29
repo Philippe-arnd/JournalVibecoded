@@ -57,13 +57,17 @@ async function readJournal(blob, files) {
     .sort((a, b) => a.length - b.length);
   if (!name) throw new ArchiveError('This is not a Journal export: it has no journal.json.');
   const text = new TextDecoder().decode(await readZipFile(blob, files.get(name), MAX_JOURNAL_BYTES));
+  return { ...parseJournal(text), folder: name.slice(0, -'journal.json'.length) };
+}
+
+function parseJournal(text) {
   let journal;
   try {
     journal = JSON.parse(text);
   } catch {
     throw new ArchiveError('journal.json is not valid.');
   }
-  return { ...checkJournal(journal), folder: name.slice(0, -'journal.json'.length) };
+  return checkJournal(journal);
 }
 
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -106,19 +110,23 @@ function checkJournal(journal) {
       sections.add(r.section);
     }
   });
-  const { milestones = [], unreadable = [] } = journal;
+  const { milestones = [], unreadable = [], recordingsNotIncluded = [] } = journal;
   must(Array.isArray(milestones) && milestones.every((m) => isObject(m) && typeof m.type === 'string' && isTime(m.achievedAt)), 'milestones');
   must(Array.isArray(unreadable), 'unreadable');
-  return { days: journal.days, milestones, unreadable, exportedAt: isTime(journal.exportedAt) ? journal.exportedAt : null };
+  must(Array.isArray(recordingsNotIncluded), 'recordingsNotIncluded');
+  return { days: journal.days, milestones, unreadable, recordingsNotIncluded, exportedAt: isTime(journal.exportedAt) ? journal.exportedAt : null };
 }
 
 /**
- * Opens an archive and checks everything that would be imported, without sending anything.
+ * Opens an archive, or a journal.json alone (docs/mirror.md), and checks everything that would be
+ * imported, without sending anything.
  * Resolves with { days (to add), present (dates left alone), recordings, unreadable, ... }.
  */
 export async function openArchive(file) {
-  const files = await openZip(file);
-  const journal = await readJournal(file, files);
+  const isJson = /^\s*\{/.test(await file.slice(0, 20).text());
+  if (isJson && file.size > MAX_JOURNAL_BYTES) throw new ArchiveError('This file is too large.');
+  const files = isJson ? new Map() : await openZip(file);
+  const journal = isJson ? { ...parseJournal(await file.text()), folder: '' } : await readJournal(file, files);
   const { dates } = await api('/days').then((r) => r.json());
   const taken = new Set(dates);
   // A day with nothing at all in it (every part was unreadable) has nothing to add.
@@ -143,6 +151,7 @@ export async function openArchive(file) {
     present: journal.days.filter((day) => taken.has(day.date)).map((day) => day.date),
     recordings: days.reduce((n, day) => n + day.recordings.length, 0),
     unreadable: journal.unreadable.length,
+    missingRecordings: journal.recordingsNotIncluded.length,
     milestones: journal.milestones,
     exportedAt: journal.exportedAt,
   };

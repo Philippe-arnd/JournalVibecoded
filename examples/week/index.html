@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>My week</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>My week</h1>
+      <form id="connect" hidden>
+        <label>Address of the API <input name="url" type="url" required placeholder="https://journal.example.org" /></label>
+        <label>Token <input name="token" type="password" required autocomplete="off" placeholder="jrn_..." /></label>
+        <button>Open</button>
+      </form>
+      <form id="add" hidden>
+        <label>Grateful today for <input name="text" required maxlength="500" autocomplete="off" /></label>
+        <button>Add</button>
+      </form>
+      <p id="message" role="status"></p>
+      <div id="days"></div>
+    </main>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,2914 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Journal API",
+    "version": "1",
+    "description": "Read and write a journal from your own app, script or agent. Guide: /llms.txt. Changes within v1 only add.",
+    "license": {
+      "name": "AGPL-3.0-only",
+      "identifier": "AGPL-3.0-only"
+    }
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "token": []
+    },
+    {
+      "session": []
+    }
+  ],
+  "paths": {
+    "/meta": {
+      "get": {
+        "operationId": "getMeta",
+        "summary": "Sections and limits",
+        "description": "Any token.",
+        "x-access": "read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "enum": [
+                              "professional",
+                              "personal",
+                              "learning",
+                              "gratitude"
+                            ],
+                            "description": "professional, personal, learning or gratitude."
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "limits": {
+                      "type": "object",
+                      "properties": {
+                        "appendLength": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "trashDays": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "activityDays": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "tokens": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "appendLength",
+                        "trashDays",
+                        "activityDays",
+                        "tokens"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "sections",
+                    "limits"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/entries": {
+      "get": {
+        "operationId": "listEntries",
+        "summary": "List or search entries, last day first",
+        "description": "Any token.",
+        "x-access": "read",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "First day, included.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Last day, included.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Only days whose text contains this, whatever the case and accents.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Default 50.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "nextCursor of the previous answer.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "description": "Of the texts. Default html, as stored: use it to edit. markdown reads better.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "html",
+                "markdown"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "date": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                          },
+                          "completed": {
+                            "type": "boolean",
+                            "description": "True when the four sections hold text. Decided by the server."
+                          },
+                          "sections": {
+                            "type": "object",
+                            "properties": {
+                              "professional": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "personal": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "learning": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "gratitude": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "professional",
+                              "personal",
+                              "learning",
+                              "gratitude"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Null when nothing is written. HTML unless format=markdown."
+                          },
+                          "recordings": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "professional",
+                                "personal",
+                                "learning",
+                                "gratitude"
+                              ],
+                              "description": "professional, personal, learning or gratitude."
+                            },
+                            "description": "Sections that also have a voice recording. The recording itself is only in the app."
+                          },
+                          "unreadable": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "professional",
+                                "personal",
+                                "learning",
+                                "gratitude"
+                              ],
+                              "description": "professional, personal, learning or gratitude."
+                            },
+                            "description": "Sections the server cannot decrypt: their text is null but not empty."
+                          },
+                          "createdAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                "description": "UTC, to the millisecond."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "description": "UTC, to the millisecond."
+                          }
+                        },
+                        "required": [
+                          "date",
+                          "completed",
+                          "sections",
+                          "recordings",
+                          "unreadable",
+                          "createdAt",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "nextCursor": {
+                      "description": "Null on the last page.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/entries/{date}": {
+      "get": {
+        "operationId": "getEntry",
+        "summary": "Read a day",
+        "description": "404 when nothing is written that day. Any token.",
+        "x-access": "read",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "description": "Of the texts. Default html, as stored: use it to edit. markdown reads better.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "html",
+                "markdown"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "type": "string",
+                      "format": "date",
+                      "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                    },
+                    "completed": {
+                      "type": "boolean",
+                      "description": "True when the four sections hold text. Decided by the server."
+                    },
+                    "sections": {
+                      "type": "object",
+                      "properties": {
+                        "professional": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "personal": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "learning": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "gratitude": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "professional",
+                        "personal",
+                        "learning",
+                        "gratitude"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Null when nothing is written. HTML unless format=markdown."
+                    },
+                    "recordings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "professional",
+                          "personal",
+                          "learning",
+                          "gratitude"
+                        ],
+                        "description": "professional, personal, learning or gratitude."
+                      },
+                      "description": "Sections that also have a voice recording. The recording itself is only in the app."
+                    },
+                    "unreadable": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "professional",
+                          "personal",
+                          "learning",
+                          "gratitude"
+                        ],
+                        "description": "professional, personal, learning or gratitude."
+                      },
+                      "description": "Sections the server cannot decrypt: their text is null but not empty."
+                    },
+                    "createdAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                          "description": "UTC, to the millisecond."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "description": "UTC, to the millisecond."
+                    }
+                  },
+                  "required": [
+                    "date",
+                    "completed",
+                    "sections",
+                    "recordings",
+                    "unreadable",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "saveEntry",
+        "summary": "Write sections of a day",
+        "description": "Creates the day if needed. To add a line, use append: it cannot erase anything. Needs a token with write access.",
+        "x-access": "write",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sections": {
+                    "default": {},
+                    "description": "HTML as the editor makes it (div, br, b, i, ul, li). A section you send replaces the whole text; one you leave out is untouched.",
+                    "type": "object",
+                    "properties": {
+                      "professional": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "personal": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "learning": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "gratitude": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "ifUpdatedAt": {
+                    "description": "The updatedAt you last read, or null if the day had no entry. If the day changed since, nothing is written and the answer is 409 with the current entry.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                        "description": "UTC, to the millisecond."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "type": "string",
+                      "format": "date",
+                      "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                    },
+                    "completed": {
+                      "type": "boolean",
+                      "description": "True when the four sections hold text. Decided by the server."
+                    },
+                    "sections": {
+                      "type": "object",
+                      "properties": {
+                        "professional": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "personal": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "learning": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "gratitude": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "professional",
+                        "personal",
+                        "learning",
+                        "gratitude"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Null when nothing is written. HTML unless format=markdown."
+                    },
+                    "recordings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "professional",
+                          "personal",
+                          "learning",
+                          "gratitude"
+                        ],
+                        "description": "professional, personal, learning or gratitude."
+                      },
+                      "description": "Sections that also have a voice recording. The recording itself is only in the app."
+                    },
+                    "unreadable": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "professional",
+                          "personal",
+                          "learning",
+                          "gratitude"
+                        ],
+                        "description": "professional, personal, learning or gratitude."
+                      },
+                      "description": "Sections the server cannot decrypt: their text is null but not empty."
+                    },
+                    "createdAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                          "description": "UTC, to the millisecond."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "description": "UTC, to the millisecond."
+                    }
+                  },
+                  "required": [
+                    "date",
+                    "completed",
+                    "sections",
+                    "recordings",
+                    "unreadable",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteEntry",
+        "summary": "Move a day to the trash, recordings included",
+        "description": "The person can bring it back in the app for 30 days. Needs a token with write access.",
+        "x-access": "write",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "deleted"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/entries/{date}/append": {
+      "post": {
+        "operationId": "appendToEntry",
+        "summary": "Add text at the end of a section",
+        "description": "Creates the day if needed. Safe to retry with an idempotencyKey. Needs a token with write access.",
+        "x-access": "write",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "section": {
+                    "type": "string",
+                    "enum": [
+                      "professional",
+                      "personal",
+                      "learning",
+                      "gratitude"
+                    ],
+                    "description": "professional, personal, learning or gratitude."
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 10000,
+                    "pattern": "\\S",
+                    "description": "Plain text. Each line becomes a line of the section, or an item when it ends with a list."
+                  },
+                  "idempotencyKey": {
+                    "description": "A new random value (a UUID) for each new text. Send the same one again when you retry: the text is added once.",
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "section",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "appended": {
+                      "type": "boolean",
+                      "description": "False when this idempotencyKey had already been used: nothing was added this time."
+                    },
+                    "entry": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "date": {
+                              "type": "string",
+                              "format": "date",
+                              "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                            },
+                            "completed": {
+                              "type": "boolean",
+                              "description": "True when the four sections hold text. Decided by the server."
+                            },
+                            "sections": {
+                              "type": "object",
+                              "properties": {
+                                "professional": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "personal": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "learning": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "gratitude": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "professional",
+                                "personal",
+                                "learning",
+                                "gratitude"
+                              ],
+                              "additionalProperties": false,
+                              "description": "Null when nothing is written. HTML unless format=markdown."
+                            },
+                            "recordings": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "professional",
+                                  "personal",
+                                  "learning",
+                                  "gratitude"
+                                ],
+                                "description": "professional, personal, learning or gratitude."
+                              },
+                              "description": "Sections that also have a voice recording. The recording itself is only in the app."
+                            },
+                            "unreadable": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "professional",
+                                  "personal",
+                                  "learning",
+                                  "gratitude"
+                                ],
+                                "description": "professional, personal, learning or gratitude."
+                              },
+                              "description": "Sections the server cannot decrypt: their text is null but not empty."
+                            },
+                            "createdAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                  "description": "UTC, to the millisecond."
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                              "description": "UTC, to the millisecond."
+                            }
+                          },
+                          "required": [
+                            "date",
+                            "completed",
+                            "sections",
+                            "recordings",
+                            "unreadable",
+                            "createdAt",
+                            "updatedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The day as it is now. Null when it was deleted since."
+                    }
+                  },
+                  "required": [
+                    "appended",
+                    "entry"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sync": {
+      "get": {
+        "operationId": "syncEntries",
+        "summary": "What changed since the last call",
+        "description": "Without a cursor: the whole journal. Repeat while hasMore is true, then keep the cursor for next time. An entry may come twice. Any token.",
+        "x-access": "read",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "From the previous answer, as is.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "description": "Of the texts. Default html, as stored: use it to edit. markdown reads better.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "html",
+                "markdown"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "changed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "date": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                          },
+                          "completed": {
+                            "type": "boolean",
+                            "description": "True when the four sections hold text. Decided by the server."
+                          },
+                          "sections": {
+                            "type": "object",
+                            "properties": {
+                              "professional": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "personal": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "learning": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "gratitude": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "professional",
+                              "personal",
+                              "learning",
+                              "gratitude"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Null when nothing is written. HTML unless format=markdown."
+                          },
+                          "recordings": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "professional",
+                                "personal",
+                                "learning",
+                                "gratitude"
+                              ],
+                              "description": "professional, personal, learning or gratitude."
+                            },
+                            "description": "Sections that also have a voice recording. The recording itself is only in the app."
+                          },
+                          "unreadable": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "professional",
+                                "personal",
+                                "learning",
+                                "gratitude"
+                              ],
+                              "description": "professional, personal, learning or gratitude."
+                            },
+                            "description": "Sections the server cannot decrypt: their text is null but not empty."
+                          },
+                          "createdAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                "description": "UTC, to the millisecond."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "description": "UTC, to the millisecond."
+                          }
+                        },
+                        "required": [
+                          "date",
+                          "completed",
+                          "sections",
+                          "recordings",
+                          "unreadable",
+                          "createdAt",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Created or changed since the cursor."
+                    },
+                    "dates": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Every day with an entry: forget the others. Null until the last page."
+                    },
+                    "hasMore": {
+                      "type": "boolean",
+                      "description": "Call again at once with the new cursor."
+                    },
+                    "cursor": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "changed",
+                    "dates",
+                    "hasMore",
+                    "cursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/streak": {
+      "get": {
+        "operationId": "getStreak",
+        "summary": "Days written in a row",
+        "description": "Any token.",
+        "x-access": "read",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "required": true,
+            "description": "Today, where the person is.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "days": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Days written in a row, up to today."
+                    },
+                    "atRisk": {
+                      "type": "boolean",
+                      "description": "Neither today nor yesterday is written: write today or the streak ends."
+                    }
+                  },
+                  "required": [
+                    "days",
+                    "atRisk"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/export": {
+      "get": {
+        "operationId": "exportText",
+        "summary": "The text of the whole journal as one file",
+        "description": "The same journal.json as in the app's export, which can import it. Recordings are listed, not included. Any token.",
+        "x-access": "read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "format": {
+                      "type": "string",
+                      "const": "journal-export"
+                    },
+                    "version": {
+                      "type": "number",
+                      "const": 1
+                    },
+                    "exportedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "description": "UTC, to the millisecond."
+                    },
+                    "appVersion": {
+                      "type": "string"
+                    },
+                    "days": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "date": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                          },
+                          "entry": {
+                            "type": "object",
+                            "properties": {
+                              "completed": {
+                                "type": "boolean"
+                              },
+                              "createdAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "updatedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "professionalRecap": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "personalRecap": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "learningReflections": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "gratitude": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "aiFeedback": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "aiCitedEntries": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "completed",
+                              "createdAt",
+                              "updatedAt",
+                              "professionalRecap",
+                              "personalRecap",
+                              "learningReflections",
+                              "gratitude",
+                              "aiFeedback",
+                              "aiCitedEntries"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "recordings": {
+                            "type": "array",
+                            "items": {
+                              "not": {}
+                            }
+                          }
+                        },
+                        "required": [
+                          "date",
+                          "entry",
+                          "recordings"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "milestones": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string"
+                          },
+                          "achievedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "achievedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "unreadable": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "date": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                          },
+                          "item": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "date",
+                          "item"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Texts the server could not decrypt."
+                    },
+                    "recordingsNotIncluded": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "date": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                          },
+                          "section": {
+                            "type": "string",
+                            "enum": [
+                              "professionalRecap",
+                              "personalRecap",
+                              "learningReflections",
+                              "gratitude"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "date",
+                          "section"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Recordings of the journal: only the export made in the app has them."
+                    }
+                  },
+                  "required": [
+                    "format",
+                    "version",
+                    "exportedAt",
+                    "appVersion",
+                    "days",
+                    "milestones",
+                    "unreadable",
+                    "recordingsNotIncluded"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trash": {
+      "get": {
+        "operationId": "listTrash",
+        "summary": "Deleted days, last deleted first",
+        "description": "For a signed-in person only: refused to tokens.",
+        "x-access": "session",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "date": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                          },
+                          "deletedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "description": "UTC, to the millisecond."
+                          },
+                          "sections": {
+                            "type": "object",
+                            "properties": {
+                              "professional": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "personal": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "learning": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "gratitude": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "professional",
+                              "personal",
+                              "learning",
+                              "gratitude"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Null when nothing is written. HTML unless format=markdown."
+                          },
+                          "recordings": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "professional",
+                                "personal",
+                                "learning",
+                                "gratitude"
+                              ],
+                              "description": "professional, personal, learning or gratitude."
+                            },
+                            "description": "Sections that also have a voice recording. The recording itself is only in the app."
+                          },
+                          "unreadable": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "professional",
+                                "personal",
+                                "learning",
+                                "gratitude"
+                              ],
+                              "description": "professional, personal, learning or gratitude."
+                            },
+                            "description": "Sections the server cannot decrypt: their text is null but not empty."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "date",
+                          "deletedAt",
+                          "sections",
+                          "recordings",
+                          "unreadable"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trash/{id}/restore": {
+      "post": {
+        "operationId": "restoreEntry",
+        "summary": "Bring a deleted day back",
+        "description": "For a signed-in person only: refused to tokens.",
+        "x-access": "session",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "type": "string",
+                      "format": "date",
+                      "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                    },
+                    "entry": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "date": {
+                              "type": "string",
+                              "format": "date",
+                              "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                            },
+                            "completed": {
+                              "type": "boolean",
+                              "description": "True when the four sections hold text. Decided by the server."
+                            },
+                            "sections": {
+                              "type": "object",
+                              "properties": {
+                                "professional": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "personal": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "learning": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "gratitude": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "professional",
+                                "personal",
+                                "learning",
+                                "gratitude"
+                              ],
+                              "additionalProperties": false,
+                              "description": "Null when nothing is written. HTML unless format=markdown."
+                            },
+                            "recordings": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "professional",
+                                  "personal",
+                                  "learning",
+                                  "gratitude"
+                                ],
+                                "description": "professional, personal, learning or gratitude."
+                              },
+                              "description": "Sections that also have a voice recording. The recording itself is only in the app."
+                            },
+                            "unreadable": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "professional",
+                                  "personal",
+                                  "learning",
+                                  "gratitude"
+                                ],
+                                "description": "professional, personal, learning or gratitude."
+                              },
+                              "description": "Sections the server cannot decrypt: their text is null but not empty."
+                            },
+                            "createdAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                  "description": "UTC, to the millisecond."
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                              "description": "UTC, to the millisecond."
+                            }
+                          },
+                          "required": [
+                            "date",
+                            "completed",
+                            "sections",
+                            "recordings",
+                            "unreadable",
+                            "createdAt",
+                            "updatedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Null when the day holds only recordings, or nothing any more."
+                    }
+                  },
+                  "required": [
+                    "date",
+                    "entry"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity": {
+      "get": {
+        "operationId": "listActivity",
+        "summary": "What tokens and agents did, last first. Never a text",
+        "description": "For a signed-in person only: refused to tokens.",
+        "x-access": "session",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Default 50.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "From the previous answer, as is.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "description": "UTC, to the millisecond."
+                          },
+                          "channel": {
+                            "type": "string",
+                            "enum": [
+                              "web",
+                              "token",
+                              "mcp"
+                            ]
+                          },
+                          "tokenId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "tokenName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "client": {
+                            "description": "What the client says it is (X-Client header).",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "create",
+                              "append",
+                              "update",
+                              "delete",
+                              "undo"
+                            ]
+                          },
+                          "dateFrom": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                          },
+                          "dateTo": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Entries read or written."
+                          },
+                          "undoneAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                "description": "UTC, to the millisecond."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "canUndo": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "at",
+                          "channel",
+                          "tokenId",
+                          "tokenName",
+                          "client",
+                          "action",
+                          "dateFrom",
+                          "dateTo",
+                          "count",
+                          "undoneAt",
+                          "canUndo"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "nextCursor": {
+                      "description": "Null on the last page.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity/{id}": {
+      "get": {
+        "operationId": "getActivity",
+        "summary": "What a write changed: the texts before it, and now",
+        "description": "For a signed-in person only: refused to tokens.",
+        "x-access": "session",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "activity": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                          "description": "UTC, to the millisecond."
+                        },
+                        "channel": {
+                          "type": "string",
+                          "enum": [
+                            "web",
+                            "token",
+                            "mcp"
+                          ]
+                        },
+                        "tokenId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "tokenName": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "client": {
+                          "description": "What the client says it is (X-Client header).",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "action": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "create",
+                            "append",
+                            "update",
+                            "delete",
+                            "undo"
+                          ]
+                        },
+                        "dateFrom": {
+                          "type": "string",
+                          "format": "date",
+                          "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                        },
+                        "dateTo": {
+                          "type": "string",
+                          "format": "date",
+                          "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Entries read or written."
+                        },
+                        "undoneAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                              "description": "UTC, to the millisecond."
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "canUndo": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "at",
+                        "channel",
+                        "tokenId",
+                        "tokenName",
+                        "client",
+                        "action",
+                        "dateFrom",
+                        "dateTo",
+                        "count",
+                        "undoneAt",
+                        "canUndo"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "changedSince": {
+                      "type": "boolean",
+                      "description": "The day changed after this write: undoing also takes those later changes away from the sections listed."
+                    },
+                    "changes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "section": {
+                            "type": "string",
+                            "enum": [
+                              "professional",
+                              "personal",
+                              "learning",
+                              "gratitude"
+                            ],
+                            "description": "professional, personal, learning or gratitude."
+                          },
+                          "before": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "now": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "section",
+                          "before",
+                          "now"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "activity",
+                    "changedSince",
+                    "changes"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity/{id}/undo": {
+      "post": {
+        "operationId": "undoActivity",
+        "summary": "Undo a write or a deletion",
+        "description": "For a signed-in person only: refused to tokens.",
+        "x-access": "session",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "type": "string",
+                      "format": "date",
+                      "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                    },
+                    "entry": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "date": {
+                              "type": "string",
+                              "format": "date",
+                              "description": "A calendar day, YYYY-MM-DD, in the person's own time zone. The server never guesses it."
+                            },
+                            "completed": {
+                              "type": "boolean",
+                              "description": "True when the four sections hold text. Decided by the server."
+                            },
+                            "sections": {
+                              "type": "object",
+                              "properties": {
+                                "professional": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "personal": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "learning": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "gratitude": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "professional",
+                                "personal",
+                                "learning",
+                                "gratitude"
+                              ],
+                              "additionalProperties": false,
+                              "description": "Null when nothing is written. HTML unless format=markdown."
+                            },
+                            "recordings": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "professional",
+                                  "personal",
+                                  "learning",
+                                  "gratitude"
+                                ],
+                                "description": "professional, personal, learning or gratitude."
+                              },
+                              "description": "Sections that also have a voice recording. The recording itself is only in the app."
+                            },
+                            "unreadable": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "professional",
+                                  "personal",
+                                  "learning",
+                                  "gratitude"
+                                ],
+                                "description": "professional, personal, learning or gratitude."
+                              },
+                              "description": "Sections the server cannot decrypt: their text is null but not empty."
+                            },
+                            "createdAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                  "description": "UTC, to the millisecond."
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                              "description": "UTC, to the millisecond."
+                            }
+                          },
+                          "required": [
+                            "date",
+                            "completed",
+                            "sections",
+                            "recordings",
+                            "unreadable",
+                            "createdAt",
+                            "updatedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Null when the day holds only recordings, or nothing any more."
+                    }
+                  },
+                  "required": [
+                    "date",
+                    "entry"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/external-access": {
+      "get": {
+        "operationId": "getExternalAccess",
+        "summary": "Whether tokens and connected applications may be used",
+        "description": "For a signed-in person only: refused to tokens.",
+        "x-access": "session",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "enabled"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setExternalAccess",
+        "summary": "Allow external access, or revoke every token and application",
+        "description": "For a signed-in person only: refused to tokens.",
+        "x-access": "session",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "enabled"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tokens": {
+      "get": {
+        "operationId": "listTokens",
+        "summary": "Your personal access tokens",
+        "description": "For a signed-in person only: refused to tokens.",
+        "x-access": "session",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "start": {
+                            "description": "First characters, to recognise it.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "access": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "write"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "description": "UTC, to the millisecond."
+                          },
+                          "expiresAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                "description": "UTC, to the millisecond."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lastUsedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                "description": "UTC, to the millisecond."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "start",
+                          "access",
+                          "createdAt",
+                          "expiresAt",
+                          "lastUsedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createToken",
+        "summary": "Create a personal access token",
+        "description": "For a signed-in person only: refused to tokens.",
+        "x-access": "session",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "pattern": "\\S"
+                  },
+                  "access": {
+                    "type": "string",
+                    "enum": [
+                      "read",
+                      "write"
+                    ]
+                  },
+                  "expiresInDays": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 365
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Null: never expires."
+                  }
+                },
+                "required": [
+                  "name",
+                  "access",
+                  "expiresInDays"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "start": {
+                      "description": "First characters, to recognise it.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "access": {
+                      "type": "string",
+                      "enum": [
+                        "read",
+                        "write"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "description": "UTC, to the millisecond."
+                    },
+                    "expiresAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                          "description": "UTC, to the millisecond."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lastUsedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                          "description": "UTC, to the millisecond."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "token": {
+                      "type": "string",
+                      "description": "The token itself. Shown once."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "start",
+                    "access",
+                    "createdAt",
+                    "expiresAt",
+                    "lastUsedAt",
+                    "token"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tokens/{id}": {
+      "delete": {
+        "operationId": "revokeToken",
+        "summary": "Revoke a token, at once",
+        "description": "For a signed-in person only: refused to tokens.",
+        "x-access": "session",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/connections": {
+      "get": {
+        "operationId": "listConnections",
+        "summary": "Applications you connected, such as claude.ai",
+        "description": "For a signed-in person only: refused to tokens.",
+        "x-access": "session",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "What the application calls itself."
+                          },
+                          "host": {
+                            "type": "string",
+                            "description": "Where it comes from, checked."
+                          },
+                          "access": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "write"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "description": "UTC, to the millisecond."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "host",
+                          "access",
+                          "createdAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/connections/{id}": {
+      "delete": {
+        "operationId": "revokeConnection",
+        "summary": "Disconnect an application, at once",
+        "description": "For a signed-in person only: refused to tokens.",
+        "x-access": "session",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "token": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Settings, External access."
+      },
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Secure-better-auth.session_token",
+        "description": "The web app's sign-in."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable: branch on it."
+              },
+              "message": {
+                "type": "string",
+                "description": "How to fix the request."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

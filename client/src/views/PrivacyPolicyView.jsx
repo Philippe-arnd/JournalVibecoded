@@ -38,7 +38,7 @@ export default function PrivacyPolicyView({ hostname = window.location.hostname,
         <div className="text-journal-800 leading-relaxed">
           <List>
             <li>Your journal is yours: take it with you at any time, recordings included.</li>
-            <li>It is never sent to an AI provider, never used for advertising, and never sold.</li>
+            <li>The app never sends it to an AI provider, never uses it for advertising, and never sells it. If you connect a tool of your own, that tool can read it.</li>
             <li>Usage statistics are anonymous, for everyone.</li>
           </List>
 
@@ -47,6 +47,12 @@ export default function PrivacyPolicyView({ hostname = window.location.hostname,
               <li><Strong>Your account:</Strong> your email address, a name made from it, and your password in hashed form.</li>
               <li><Strong>Your sign-ins:</Strong> for each open session, its dates, IP address and browser name.</li>
               <li><Strong>Your journal:</Strong> the text of your entries, their dates, and the voice recordings you make.</li>
+              <li><Strong>What you delete:</Strong> a deleted day, recordings included, can be brought back for 30 days, then is erased.</li>
+              <li>
+                <Strong>If you turn on external access:</Strong> the applications you connected, your tokens in hashed form,
+                and for 90 days what was read or changed through them (dates, the name of the token and of the app) and the texts they replaced, encrypted
+                like your entries, so that you can undo.
+              </li>
               <li>
                 <Strong>In your browser:</Strong> the sign-in cookies, your transcription language, the app&apos;s own
                 files, and an encrypted copy of your timeline so that it opens at once. That copy is erased when you
@@ -75,6 +81,17 @@ export default function PrivacyPolicyView({ hostname = window.location.hostname,
             </List>
           </Section>
 
+          <Section title="If you connect a tool">
+            <List>
+              <li>External access is off until you turn it on in the settings, and you can turn it off at any time.</li>
+              <li>
+                An app, a script or an AI agent that you connect reads your entries in clear and may send them to
+                others, such as its AI provider. Its own privacy policy applies, not this one.
+              </li>
+              <li>It never gets your recordings, and cannot delete your account.</li>
+            </List>
+          </Section>
+
           <Section title="Usage statistics">
             {analytics ? (
               <>
@@ -84,6 +101,7 @@ export default function PrivacyPolicyView({ hostname = window.location.hostname,
                 </p>
                 <List>
                   <li>No account id, email, name, journal text or recording.</li>
+                  <li>The server also counts how often external access is used, without saying by whom.</li>
                   <li>No cookie, nothing kept in your browser, no screen recording.</li>
                   <li>
                     Your IP address and browser are used on arrival to find the country, the type of device, and an
