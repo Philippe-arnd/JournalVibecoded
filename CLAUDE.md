@@ -242,6 +242,9 @@ The server refuses to start without it. **Losing this key loses every entry**: k
 outside the server.
 
 - Text columns: `jenc1:` + base64(iv | ciphertext | GCM tag). Audio: `0x81` | iv | ct | tag.
+- Clients send plaintext only: `sealText` encrypts any text as typed, `sealAudio` takes the plain
+  packed format and refuses the rest (400). The formats above and the older ones below are read
+  from the database only, never from a request.
 - Before 2026-12 the browser encrypted with CryptoJS under `VITE_ENCRYPTION_KEY`, a build-time
   constant that was in the public bundle. That key now lives only on the server as
   `LEGACY_ENCRYPTION_KEY` (compose maps it from `VITE_ENCRYPTION_KEY`), to read old values.
@@ -249,7 +252,7 @@ outside the server.
   re-encrypts legacy text, moves legacy audio columns into `entry_audio` and re-seals old audio.
   Idempotent, checks a round trip before each write, leaves `updatedAt` alone and logs
   `[migrate-encryption] done {...}`. Values it cannot read are left untouched and counted
-  in `failures`. Reads also accept every legacy format, so nothing depends on it having run.
+  in `failures`. Database reads accept every legacy format, so nothing depends on it having run.
 
 ## Development Guidelines
 

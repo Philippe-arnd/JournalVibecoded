@@ -4,7 +4,7 @@ import { entries, entryAudio } from "../db/schema";
 import { eq, and, desc, gte, getTableColumns, sql } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth";
 import { lensCapture } from "../openlens";
-import { sealText, openText, sealAudio, openAudio, legacyAudioToPayload } from "../crypto/entryCrypto";
+import { sealText, openText, sealAudio, openAudio, encryptAudio, dataUrlToPacked, legacyAudioToPayload, InvalidAudioError } from "../crypto/entryCrypto";
 import { TEXT_FIELDS, TEXT_COLUMNS, AUDIO_SECTIONS, AUDIO_SECTION_NAMES, isAudioSection, type AudioSection } from "../db/entryFields";
 
 const router = Router();
@@ -82,10 +82,9 @@ function openEntryText<T extends Record<string, any>>(entry: T): T {
     return out as T;
 }
 
-// Upserts one section's recording (any accepted format), sealed with the server key, and
-// clears the legacy column. Shared by PUT /audio and by older clients still POSTing audio.
-async function saveSectionAudio(tx: any, userId: string, date: string, section: AudioSection, payload: Buffer, now: Date) {
-    const data = sealAudio(payload);
+// Upserts one section's recording (already sealed with the server key) and clears the legacy
+// column. Shared by PUT /audio and by older clients still POSTing audio.
+async function saveSectionAudio(tx: any, userId: string, date: string, section: AudioSection, data: Buffer, now: Date) {
     await tx.insert(entryAudio)
         .values({ userId, entryDate: date, section, data, updatedAt: now })
         .onConflictDoUpdate({
@@ -160,8 +159,8 @@ router.get("/audio/:date/:section", async (req: any, res) => {
     }
 });
 
-// Saves (or replaces) one section's recording: the client's packed bytes (plain, or encrypted by
-// a bundle from before server-side encryption), sealed with the server key. Clears the legacy
+// Saves (or replaces) one section's recording: the client's plain packed bytes, sealed with the
+// server key. Clears the legacy
 // column for that section and bumps the entry's updatedAt so incremental syncs see the change.
 router.put(
     "/audio/:date/:section",
@@ -177,9 +176,11 @@ router.put(
         try {
             const userId = req.session.user.id;
             const now = new Date();
-            await withRLS(userId, (tx) => saveSectionAudio(tx, userId, date, section, req.body, now));
+            const data = sealAudio(req.body);
+            await withRLS(userId, (tx) => saveSectionAudio(tx, userId, date, section, data, now));
             res.json({ success: true });
         } catch (error) {
+            if (error instanceof InvalidAudioError) return res.status(400).json({ error: "Unsupported audio format" });
             console.error(error);
             lensCapture(error, req);
             res.status(500).json({ error: "Failed to save audio" });
@@ -205,8 +206,8 @@ router.post("/", async (req: any, res) => {
         }
 
         const now = new Date();
-        // Text arrives in clear over TLS (or CryptoJS-encrypted from an older cached bundle) and
-        // is stored sealed with the server key. Undefined fields are left untouched.
+        // Text arrives in clear over TLS and is stored sealed with the server key. Undefined fields
+        // are left untouched.
         const entryData: Record<string, any> = { userId, entryDate, completed: body.completed || false, updatedAt: now };
         for (const column of TEXT_COLUMNS) {
             const value = body[TEXT_FIELDS[column]];
@@ -215,15 +216,16 @@ router.post("/", async (req: any, res) => {
         // Bundles from before binary audio storage still send recordings as data URLs: they
         // go to entry_audio like any other recording.
         const legacyAudio = AUDIO_SECTION_NAMES
-            .filter((section) => typeof body[section] === "string" && body[section]);
+            .filter((section) => typeof body[section] === "string" && body[section])
+            .map((section) => ({ section, data: encryptAudio(dataUrlToPacked(body[section])) }));
 
         const result = await withRLS(userId, async (tx) => {
             // One statement on the (user_id, entry_date) unique constraint.
             const { userId: _u, entryDate: _d, ...changes } = entryData;
             await tx.insert(entries).values(entryData)
                 .onConflictDoUpdate({ target: [entries.userId, entries.entryDate], set: changes });
-            for (const section of legacyAudio) {
-                await saveSectionAudio(tx, userId, entryDate, section, legacyAudioToPayload(body[section]), now);
+            for (const { section, data } of legacyAudio) {
+                await saveSectionAudio(tx, userId, entryDate, section, data, now);
             }
             // Answer with the list shape (no audio, `audioSections`), so the client can put
             // the saved entry straight into its timeline.
@@ -233,6 +235,7 @@ router.post("/", async (req: any, res) => {
 
         res.json(result);
     } catch (error) {
+        if (error instanceof InvalidAudioError) return res.status(400).json({ error: "Unsupported audio format" });
         console.error(error);
         lensCapture(error, req);
         res.status(500).json({ error: "Failed to save entry" });

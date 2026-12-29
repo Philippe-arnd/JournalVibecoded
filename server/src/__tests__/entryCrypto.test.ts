@@ -3,7 +3,7 @@ import CryptoJS from 'crypto-js';
 import { webcrypto, createHash } from 'crypto';
 import {
     sealText, openText, toPlaintext, encryptText, isServerEncryptedText,
-    sealAudio, openAudio, audioToPacked, packAudio, legacyAudioToPacked,
+    sealAudio, openAudio, encryptAudio, audioToPacked, packAudio, legacyAudioToPacked, InvalidAudioError,
 } from '../crypto/entryCrypto';
 
 const LEGACY = 'legacy-test-passphrase';
@@ -24,20 +24,23 @@ describe('entryCrypto text', () => {
         const legacy = CryptoJS.AES.encrypt('Texte écrit avant', LEGACY).toString();
         expect(legacy.startsWith('U2FsdGVkX1')).toBe(true);
         expect(toPlaintext(legacy)).toBe('Texte écrit avant');
-        // and re-seals it on write instead of storing the old format
-        const sealed = sealText(legacy)!;
-        expect(isServerEncryptedText(sealed)).toBe(true);
-        expect(openText(sealed)).toBe('Texte écrit avant');
+        // only from the database: received in a request, it is ordinary text
+        expect(openText(sealText(legacy))).toBe(legacy);
     });
 
-    it('never double-encrypts, keeps empty values, and leaves an unreadable value as is on read', () => {
-        const sealed = encryptText('x');
-        expect(sealText(sealed)).toBe(sealed);
+    it('stores received text as what was typed, whatever it looks like', () => {
+        const typed = encryptText('x');
+        const sealed = sealText(typed)!;
+        expect(sealed).not.toBe(typed);
+        expect(openText(sealed)).toBe(typed);
+        expect(openText(sealText('jenc1: my notes'))).toBe('jenc1: my notes');
+    });
+
+    it('keeps empty values, and leaves an unreadable value as is on read', () => {
         expect(sealText('')).toBe('');
         expect(sealText(null)).toBeNull();
         const wrongKey = CryptoJS.AES.encrypt('secret', 'another-passphrase').toString();
         expect(openText(wrongKey)).toBe(wrongKey);
-        expect(() => sealText(wrongKey)).toThrow();
     });
 
     it('detects tampering', () => {
@@ -55,7 +58,12 @@ describe('entryCrypto audio', () => {
         const sealed = sealAudio(Buffer.concat([Buffer.from([0]), packed]));
         expect(sealed[0]).toBe(0x81);
         expect(openAudio(sealed)).toEqual(Buffer.concat([Buffer.from([0]), packed]));
-        expect(sealAudio(sealed)).toBe(sealed);
+    });
+
+    it('accepts only the format clients send', () => {
+        const sealed = sealAudio(Buffer.concat([Buffer.from([0]), packed]));
+        expect(() => sealAudio(sealed)).toThrow(InvalidAudioError);
+        expect(() => sealAudio(Buffer.from([7, 1, 2]))).toThrow(InvalidAudioError);
     });
 
     it('reads the client AES-GCM format (SHA-256 of the old key) written this morning', async () => {
@@ -64,7 +72,8 @@ describe('entryCrypto audio', () => {
         const ct = Buffer.from(await webcrypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, packed));
         const clientV1 = Buffer.concat([Buffer.from([1]), Buffer.from(iv), ct]);
         expect(audioToPacked(clientV1)).toEqual(packed);
-        expect(audioToPacked(sealAudio(clientV1))).toEqual(packed);
+        expect(audioToPacked(encryptAudio(audioToPacked(clientV1)))).toEqual(packed);
+        expect(() => sealAudio(clientV1)).toThrow(InvalidAudioError); // read from the database only
     });
 
     it('converts a legacy encrypted data URL', () => {
