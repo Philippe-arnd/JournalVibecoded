@@ -273,7 +273,8 @@ outside the server.
   `jenc1:` / `0x81`: the key itself. `jenc2:` / `0x82`: a key per user, derived from it (HKDF), so
   a value placed in another user's row cannot be read. Every function that opens or seals takes
   the row's `userId`.
-- `format.perUser` says which of the two is written. **A new format takes two releases**: one that
+- `format.perUser` says which of the two is written: the second since 2026-12-29. No version
+  before #360 can read it: never roll back further. **A new format takes two releases**: one that
   reads it, then one that writes it and converts. During a rolling deploy, and after a rollback,
   the previous version serves the same database and must be able to read it.
 - Clients send plaintext only: `sealText` encrypts any text as typed, `sealAudio` takes the plain

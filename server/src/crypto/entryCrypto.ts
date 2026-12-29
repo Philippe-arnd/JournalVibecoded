@@ -21,10 +21,11 @@
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "crypto";
 
 /**
- * Whether new values use the user's own key. Turned on one release after the code that reads them:
- * during a deploy, and after a rollback, the previous version serves the same database.
+ * Whether new values use the user's own key. Turned on one release after the code that reads them
+ * (#360): during a deploy, and after a rollback, the previous version serves the same database.
+ * Tests turn it off to write what older versions wrote.
  */
-export const format = { perUser: false };
+export const format = { perUser: true };
 
 const TEXT_V1 = "jenc1:";
 const TEXT_V2 = "jenc2:";
