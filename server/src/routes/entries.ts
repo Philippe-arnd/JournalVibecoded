@@ -57,14 +57,14 @@ async function listEntries(tx: any, userId: string, filter: { since?: Date | nul
     }
     return rows.map((row: any) => {
         const { entry, audioSections } = splitRow(row, v2ByDate.get(row.entryDate));
-        return { ...openEntryText(entry), audioSections };
+        return { ...openEntryText(entry, userId), audioSections };
     });
 }
 
-function openEntryText<T extends Record<string, any>>(entry: T): T {
+function openEntryText<T extends Record<string, any>>(entry: T, userId: string): T {
     const out: Record<string, any> = { ...entry };
     for (const column of TEXT_COLUMNS) {
-        if (column in out) out[column] = openText(out[column]);
+        if (column in out) out[column] = openText(out[column], userId);
     }
     return out as T;
 }
@@ -131,11 +131,11 @@ router.get("/audio/:date/:section", async (req: any, res) => {
             const [v2] = await tx.select({ data: entryAudio.data }).from(entryAudio).where(and(
                 eq(entryAudio.userId, userId), eq(entryAudio.entryDate, date), eq(entryAudio.section, section),
             ));
-            if (v2) return openAudio(v2.data as Buffer);
+            if (v2) return openAudio(v2.data as Buffer, userId);
             const [legacy] = await tx.select({ value: ALL_COLUMNS[AUDIO_SECTIONS[section]] }).from(entries).where(and(
                 eq(entries.userId, userId), eq(entries.entryDate, date),
             ));
-            return legacy?.value ? legacyAudioToPayload(legacy.value as string) : null;
+            return legacy?.value ? legacyAudioToPayload(legacy.value as string, userId) : null;
         });
         res.set("Cache-Control", "private, no-store");
         if (!found) return res.status(404).json({ error: "No recording" });
@@ -164,7 +164,7 @@ router.put(
         try {
             const userId = req.session.user.id;
             const now = new Date();
-            const data = sealAudio(req.body);
+            const data = sealAudio(req.body, userId);
             await withRLS(userId, (tx) => saveSectionAudio(tx, userId, date, section, data, now));
             res.json({ success: true });
         } catch (error) {
@@ -207,7 +207,7 @@ router.post("/", async (req: any, res) => {
         // go to entry_audio like any other recording.
         const legacyAudio = AUDIO_SECTION_NAMES
             .filter((section) => typeof body[section] === "string" && body[section])
-            .map((section) => ({ section, data: encryptAudio(dataUrlToPacked(body[section])) }));
+            .map((section) => ({ section, data: encryptAudio(dataUrlToPacked(body[section]), userId) }));
 
         const result = await withRLS(userId, async (tx) => {
             await saveColumns(tx, ctxOf(req), entryDate, changes);

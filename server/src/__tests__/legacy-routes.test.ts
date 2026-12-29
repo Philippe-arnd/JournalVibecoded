@@ -34,7 +34,7 @@ describe('POST /api/entries', () => {
     });
 
     it('stores text that looks encrypted as ordinary text', async () => {
-        const text = a.crypto.encryptText('something else');
+        const text = a.crypto.encryptText('something else', user.id);
         expect((await (await post({ entry_date: '2026-01-03', gratitude: text, ai_feedback: text })).json())).toMatchObject({ gratitude: text, aiFeedback: text });
     });
 

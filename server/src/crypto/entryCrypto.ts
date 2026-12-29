@@ -3,10 +3,13 @@
 // VITE_ENCRYPTION_KEY, which was baked into the public JavaScript bundle: anyone holding a copy
 // of the database (or a backup) could decrypt everything.
 //
-// Formats written:
-//   text  "jenc1:" + base64(iv[12] | ciphertext | tag[16])        AES-256-GCM
-//   audio 0x81 | iv[12] | ciphertext | tag[16]                     AES-256-GCM, over the client's
-//         packed plaintext [mime length][mime][audio bytes] (client utils/audioFormat.js)
+// Two server formats, both AES-256-GCM. Which one is written: `format.perUser` below.
+//   text  "jenc1:" + base64(iv[12] | ciphertext | tag[16])   one key for everyone
+//   text  "jenc2:" + the same                                one key per user, derived (HKDF-SHA256)
+//   audio 0x81 | iv[12] | ciphertext | tag[16]               one key for everyone
+//   audio 0x82 | the same                                    one key per user
+// Audio is encrypted over the client's packed plaintext [mime length][mime][audio bytes] (client
+// utils/audioFormat.js). With one key per user, a value moved to another user's row cannot be read.
 //
 // Formats still read from the database (written by older clients, converted by
 // scripts/migrate-encryption.ts), never accepted from a request:
@@ -15,11 +18,19 @@
 //   audio 0x01 | iv[12] | ciphertext+tag  AES-GCM with SHA-256(VITE_ENCRYPTION_KEY) (client, 2026-12)
 //   audio 0x00 | packed plaintext                                   (client dev builds)
 // The legacy key comes from LEGACY_ENCRYPTION_KEY (the old VITE_ENCRYPTION_KEY value).
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypto";
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "crypto";
 
-export const TEXT_PREFIX = "jenc1:";
+/**
+ * Whether new values use the user's own key. Turned on one release after the code that reads them:
+ * during a deploy, and after a rollback, the previous version serves the same database.
+ */
+export const format = { perUser: false };
+
+const TEXT_V1 = "jenc1:";
+const TEXT_V2 = "jenc2:";
 const CRYPTOJS_PREFIX = "U2FsdGVkX1";
-export const AUDIO_SERVER_V1 = 0x81;
+const AUDIO_SERVER_V1 = 0x81;
+const AUDIO_SERVER_V2 = 0x82;
 const AUDIO_CLIENT_V1 = 0x01;
 const AUDIO_CLIENT_PLAIN = 0x00;
 const IV_BYTES = 12;
@@ -34,6 +45,18 @@ function serverKey(): Buffer {
         throw new Error("ENTRY_ENCRYPTION_KEY must be 32 random bytes, base64-encoded (openssl rand -base64 32)");
     }
     cachedKey = key;
+    return key;
+}
+
+const HKDF_SALT = "journal-entries-v2";
+const userKeys = new Map<string, Buffer>();
+function userKey(userId: string): Buffer {
+    if (!userId) throw new Error("No user to derive a key for");
+    let key = userKeys.get(userId);
+    if (!key) {
+        key = Buffer.from(hkdfSync("sha256", serverKey(), HKDF_SALT, userId, 32));
+        userKeys.set(userId, key);
+    }
     return key;
 }
 
@@ -73,8 +96,16 @@ function evpBytesToKey(passphrase: Buffer, salt: Buffer): { key: Buffer; iv: Buf
     return { key: derived.subarray(0, 32), iv: derived.subarray(32, 48) };
 }
 
+/** Encrypted by the server, with either kind of key. */
 export const isServerEncryptedText = (value: unknown): value is string =>
-    typeof value === "string" && value.startsWith(TEXT_PREFIX);
+    typeof value === "string" && (value.startsWith(TEXT_V1) || value.startsWith(TEXT_V2));
+export const isServerEncryptedAudio = (data: Buffer) => data[0] === AUDIO_SERVER_V1 || data[0] === AUDIO_SERVER_V2;
+
+/** What scripts/migrate-encryption.ts leaves alone. Never converts back to the shared key. */
+export const currentTextPrefixes = () => (format.perUser ? [TEXT_V2] : [TEXT_V1, TEXT_V2]);
+export const currentAudioMarkers = () => (format.perUser ? [AUDIO_SERVER_V2] : [AUDIO_SERVER_V1, AUDIO_SERVER_V2]);
+export const isCurrentText = (value: string) => currentTextPrefixes().some((prefix) => value.startsWith(prefix));
+
 const isCryptoJsText = (value: unknown): value is string =>
     typeof value === "string" && value.startsWith(CRYPTOJS_PREFIX);
 
@@ -106,34 +137,36 @@ function decryptCryptoJs(value: string): string {
 /**
  * Any stored text -> plaintext. Server ciphertext and CryptoJS ciphertext are
  * decrypted; anything else is plaintext already. Throws if a ciphertext cannot be decrypted:
- * callers decide whether to fail or keep the value untouched.
+ * callers decide whether to fail or keep the value untouched. `userId`: whose row holds it.
  */
-export function toPlaintext(value: string): string {
+export function toPlaintext(value: string, userId: string): string {
     if (isServerEncryptedText(value)) {
-        return gcmDecrypt(serverKey(), Buffer.from(value.slice(TEXT_PREFIX.length), "base64")).toString("utf8");
+        const key = value.startsWith(TEXT_V2) ? userKey(userId) : serverKey();
+        return gcmDecrypt(key, Buffer.from(value.slice(TEXT_V1.length), "base64")).toString("utf8");
     }
     if (isCryptoJsText(value)) return decryptCryptoJs(value);
     return value;
 }
 
-export function encryptText(plain: string): string {
-    return TEXT_PREFIX + gcmEncrypt(serverKey(), Buffer.from(plain, "utf8")).toString("base64");
+export function encryptText(plain: string, userId: string): string {
+    const [prefix, key] = format.perUser ? [TEXT_V2, userKey(userId)] : [TEXT_V1, serverKey()];
+    return prefix + gcmEncrypt(key, Buffer.from(plain, "utf8")).toString("base64");
 }
 
 /**
  * Text from a client -> stored form. Clients send plaintext: whatever the value looks like, it
  * is what the user typed.
  */
-export function sealText(value: string | null | undefined): string | null | undefined {
+export function sealText(value: string | null | undefined, userId: string): string | null | undefined {
     if (value === null || value === undefined || value === "") return value;
-    return encryptText(value);
+    return encryptText(value, userId);
 }
 
 /** Stored text -> plaintext for the API. A value that cannot be decrypted is returned as is. */
-export function openText(value: string | null | undefined): string | null | undefined {
+export function openText(value: string | null | undefined, userId: string): string | null | undefined {
     if (value === null || value === undefined || value === "") return value;
     try {
-        return toPlaintext(value);
+        return toPlaintext(value, userId);
     } catch (error) {
         console.error("[crypto] cannot decrypt a stored value, returned as is:", (error as Error).message);
         return value;
@@ -141,10 +174,12 @@ export function openText(value: string | null | undefined): string | null | unde
 }
 
 /** Stored audio, in any format -> client packed plaintext ([mimeLen][mime][bytes]). */
-export function audioToPacked(data: Buffer): Buffer {
+export function audioToPacked(data: Buffer, userId: string): Buffer {
     switch (data[0]) {
         case AUDIO_SERVER_V1:
             return gcmDecrypt(serverKey(), data.subarray(1));
+        case AUDIO_SERVER_V2:
+            return gcmDecrypt(userKey(userId), data.subarray(1));
         case AUDIO_CLIENT_V1: {
             const pass = legacyPassphrase();
             if (!pass) throw new Error("LEGACY_ENCRYPTION_KEY is not set: cannot read legacy audio");
@@ -159,22 +194,23 @@ export function audioToPacked(data: Buffer): Buffer {
 }
 
 /** Packed plaintext -> stored form. */
-export function encryptAudio(packed: Buffer): Buffer {
-    return Buffer.concat([Buffer.from([AUDIO_SERVER_V1]), gcmEncrypt(serverKey(), packed)]);
+export function encryptAudio(packed: Buffer, userId: string): Buffer {
+    const [marker, key] = format.perUser ? [AUDIO_SERVER_V2, userKey(userId)] : [AUDIO_SERVER_V1, serverKey()];
+    return Buffer.concat([Buffer.from([marker]), gcmEncrypt(key, packed)]);
 }
 
 /** The payload is not in the format clients send: the request is wrong, not the server. */
 export class InvalidAudioError extends Error {}
 
 /** Audio from a client ([0][mimeLen][mime][bytes]) -> stored form. */
-export function sealAudio(data: Buffer): Buffer {
+export function sealAudio(data: Buffer, userId: string): Buffer {
     if (data[0] !== AUDIO_CLIENT_PLAIN) throw new InvalidAudioError(`Unsupported audio format ${data[0]}`);
-    return encryptAudio(data.subarray(1));
+    return encryptAudio(data.subarray(1), userId);
 }
 
 /** Stored audio -> the client's plain v0 format (what utils/audioFormat.js decodes). */
-export function openAudio(data: Buffer): Buffer {
-    return Buffer.concat([Buffer.from([AUDIO_CLIENT_PLAIN]), audioToPacked(data)]);
+export function openAudio(data: Buffer, userId: string): Buffer {
+    return Buffer.concat([Buffer.from([AUDIO_CLIENT_PLAIN]), audioToPacked(data, userId)]);
 }
 
 /** Packs raw audio bytes with their MIME type (legacy data-URL migration). */
@@ -200,11 +236,11 @@ export function dataUrlToPacked(dataUrl: string): Buffer {
 }
 
 /** A legacy audio column value (CryptoJS-encrypted, or plain, data URL) -> packed plaintext. */
-export function legacyAudioToPacked(value: string): Buffer {
-    return dataUrlToPacked(toPlaintext(value));
+export function legacyAudioToPacked(value: string, userId: string): Buffer {
+    return dataUrlToPacked(toPlaintext(value, userId));
 }
 
 /** A legacy audio column value -> the client's plain v0 format, as a client would upload it. */
-export function legacyAudioToPayload(value: string): Buffer {
-    return Buffer.concat([Buffer.from([AUDIO_CLIENT_PLAIN]), legacyAudioToPacked(value)]);
+export function legacyAudioToPayload(value: string, userId: string): Buffer {
+    return Buffer.concat([Buffer.from([AUDIO_CLIENT_PLAIN]), legacyAudioToPacked(value, userId)]);
 }
