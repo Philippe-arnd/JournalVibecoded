@@ -32,16 +32,20 @@ RUN mkdir -p /sourcemaps \
 
 # Production stage
 FROM nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
-# Upgrade base packages: Coolify's scan found busybox and zlib fixes the base image lacked.
+# Upgrade base packages: a scan found busybox and zlib fixes the base image lacked.
 RUN apk upgrade --no-cache && apk add --no-cache curl
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY --from=builder /sourcemaps /openlens-sourcemaps
 COPY openlens-sourcemaps.sh /docker-entrypoint.d/40-openlens-sourcemaps.sh
 RUN chmod 755 /docker-entrypoint.d/40-openlens-sourcemaps.sh
 # Server config (SPA routing, /api/health proxy, caching, security headers): nginx.conf.
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# PORT: many platforms set it. API_ADDRESS: host:port of the API on the private network.
+ENV PORT=80 API_ADDRESS=journal-api:3000 NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
+# Only these are replaced in the template: nginx's own $variables stay.
+ENV NGINX_ENVSUBST_FILTER="^(PORT|API_ADDRESS|NGINX_LOCAL_RESOLVERS)$"
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
-RUN nginx -t
+RUN /docker-entrypoint.sh nginx -t
 # Keeps serving for a few seconds after the stop signal (rolling updates): drain-entrypoint.sh.
 COPY drain-entrypoint.sh /drain-entrypoint.sh
 RUN chmod 755 /drain-entrypoint.sh

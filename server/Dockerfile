@@ -32,9 +32,9 @@ COPY --from=builder /app/drizzle.config.ts ./drizzle.config.ts
 USER node
 
 EXPOSE 3000
-# Run migrations, backfill account.issuer (better-auth 1.7 sign-in requirement,
+# Check the settings, run migrations, backfill account.issuer (better-auth 1.7 sign-in requirement,
 # see src/scripts/backfill-account-issuer.ts), apply RLS, move stored content to server-side
-# encryption (migrate-encryption.ts), then start the server.
+# encryption (migrate-encryption.ts), make the first account if asked, then start the server.
 # `exec` makes node PID 1, so it gets the SIGTERM of a deploy and can drain (src/server.ts);
 # under `sh -c` the signal stopped at the shell and node was SIGKILLed 10s later.
-CMD ["sh", "-c", "./node_modules/.bin/tsx src/scripts/migrate.ts && ./node_modules/.bin/tsx src/scripts/backfill-account-issuer.ts && ./node_modules/.bin/tsx src/scripts/apply-rls-prod.ts && ./node_modules/.bin/tsx src/scripts/migrate-encryption.ts && exec node dist/server.js"]
+CMD ["sh", "-c", "./node_modules/.bin/tsx src/scripts/check-config.ts && ./node_modules/.bin/tsx src/scripts/migrate.ts && ./node_modules/.bin/tsx src/scripts/backfill-account-issuer.ts && ./node_modules/.bin/tsx src/scripts/apply-rls-prod.ts && ./node_modules/.bin/tsx src/scripts/migrate-encryption.ts && ./node_modules/.bin/tsx src/scripts/first-user.ts && exec node dist/server.js"]

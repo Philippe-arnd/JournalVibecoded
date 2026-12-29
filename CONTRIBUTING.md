@@ -45,7 +45,7 @@ npm run lint:client
 npm run build --prefix client && npm run build --prefix server
 ```
 
-CI also checks row level security on a real Postgres, and follows the self-hosting guide on a clean clone (`scripts/self-host-check.sh`).
+CI also checks row level security on a real Postgres, and follows the self-hosting guide in an empty folder (`scripts/self-host-check.sh`).
 
 ## Conventions
 

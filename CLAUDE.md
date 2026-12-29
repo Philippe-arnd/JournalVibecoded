@@ -17,8 +17,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ├── scripts/             # Infrastructure validation (Deployment scripts)
 ├── examples/week/       # A small front-end on the public API, served by the sandbox
 ├── docs/                # Self-hosting guide, API guide, mirror, archive format, incident notes, archived B-MAD planning docs
-├── docker-compose.yml   # Infrastructure: whisper (Coolify compose app)
-├── docker-compose.app.yml # Postgres + API + client: self-hosting, local runs and CI (Coolify resources in prod)
+├── docker-compose.yml   # Dictation: whisper (what our Coolify deploys as a compose app: any change restarts it)
+├── docker-compose.app.yml # Postgres + API + client: self-hosting, local runs and CI
+├── docker-compose.image.yml # Published images instead of a build (used when server/Dockerfile is not there)
+├── docker-compose.caddy.yml # HTTPS (setup.sh --with-https)
 └── package.json         # Root workspace configuration
 ```
 
@@ -64,7 +66,7 @@ npm run test:rls             # Test RLS policies
 sh scripts/setup.sh              # Write .env with fresh secrets (never overwrites one)
 docker compose up -d --build     # The whole app on http://localhost:8080 (docker-compose.app.yml)
 docker compose down              # Stop all services
-bash scripts/self-host-check.sh  # What CI runs: docs/self-hosting.md on a clean clone
+bash scripts/self-host-check.sh  # What CI runs: docs/self-hosting.md from the release archive, in an empty folder
 sh scripts/check-backup.sh <f>   # Restore a dump into a throwaway database and check it
 ```
 
@@ -549,6 +551,13 @@ VITE_API_URL=http://localhost:3000/api
 - **Email**: SMTP when `SMTP_HOST` is set, else the Resend API (production). With neither, sign-up is refused and accounts are made with `src/scripts/user.ts`
 
 ## Deployment
+
+The README and `docs/` stay generic: any Docker host. What follows is the maintainer's own instance, on Coolify, except this list:
+
+- **Boot chain of the API** (`server/Dockerfile`): `check-config.ts` (a new required variable goes there), migrations, issuer backfill, `apply-rls-prod.ts`, `migrate-encryption.ts`, `first-user.ts` (`FIRST_USER_EMAIL` / `FIRST_USER_PASSWORD`), server.
+- **Managed Postgres**: `apply-rls-prod.ts` creates the `DATABASE_URL` role when it is missing. When the admin role cannot bypass RLS, it lifts `FORCE` so that the owner sees every row, and refuses to start if both roles are the same. Tested by `test-managed-db.ts` (real Postgres, CI).
+- **Web client**: `client/nginx.conf` is a template filled in at start with `PORT` and `API_ADDRESS` (`journal-api:3000`).
+- **Releases** attach `journal-selfhost.tar.gz` (`scripts/bundle.sh`) and publish `ghcr.io/philippe-arnd/journalvibecoded-server` and `-client` (amd64, arm64, no analytics: `publish-images.yml`, which can be run again by hand for a tag). A change of the Compose files must be said in the release notes.
 
 **Production Environment**: Self-hosted VPS using Coolify with automatic GitHub webhook integration.
 

@@ -3,7 +3,7 @@
 Jobs live in [reusable-workflow-vibecoded](https://github.com/Philippe-arnd/reusable-workflow-vibecoded), called at `@v1`.
 
 ```
-PR → CI (validation, security-performance, dependency-review, docker-build) → gate → Auto-Merge → main → Coolify
+PR → CI (validation, security-performance, dependency-review, api-contract, self-host) → gate → Auto-Merge → main
 ```
 
 | File | Trigger | Purpose |
@@ -13,13 +13,16 @@ PR → CI (validation, security-performance, dependency-review, docker-build) �
 | `security-performance.yml` | push to `main` | Security scan of what landed |
 | `weekly-full-pipeline.yml` | Sunday 03:00 UTC, manual | Everything, with Docker and Trivy |
 | `openlens-release.yml` | after auto-merge, push, manual | Records the release in OpenLens |
-| `release.yml` | manual | Tag and GitHub release |
+| `release.yml` | manual | Tag, GitHub release, self-hosting archive, then `publish-images.yml` |
+| `publish-images.yml` | called by `release.yml`, manual | Builds and tests both images on amd64 and arm64, publishes them on ghcr.io |
 
 ## Gate
 
 `gate` fails if any other job of `ci.yml` failed or was cancelled; skipped jobs pass. **A new job must be added to `gate.needs`**, or auto-merge ignores it.
 
-`docker-build` only runs when a Dockerfile, a compose file, `.dockerignore` or `ci.yml` changes.
+`self-host` only runs when a Dockerfile, a compose file, the scripts, the boot steps or `ci.yml` change. It follows `docs/self-hosting.md` from the archive of a release, in an empty folder.
+
+No workflow deploys: our Coolify builds `server/` and `client/` on every merge to `main`.
 
 A PR labelled `needs-manual-migration` is never auto-merged.
 

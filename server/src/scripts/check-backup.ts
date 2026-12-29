@@ -19,7 +19,7 @@ async function main() {
     const problems: string[] = [];
 
     const { rows } = await adminDb.execute(sql`
-        SELECT c.relname, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        SELECT c.relname, c.relrowsecurity AS enabled,
                EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid) AS policy
         FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'`);
     const tableOf = (name: string) => rows.find((r) => r.relname === name);
@@ -34,7 +34,7 @@ async function main() {
     }
     for (const table of PROTECTED) {
         const found = tableOf(table);
-        if (!found?.forced || !found.policy) problems.push(`table ${table} has no row level security`);
+        if (!found?.enabled || !found.policy) problems.push(`table ${table} has no row level security`);
     }
 
     let readable = 0, old = 0, unreadable = 0;

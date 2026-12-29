@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // https://vite.dev/config/
-// Release tag for OpenLens: the commit when Coolify provides it, else the build time.
+// Release tag for OpenLens: the commit when the build gets it, else the build time.
 const release = (process.env.SOURCE_COMMIT || '').slice(0, 7) || new Date().toISOString().slice(0, 16)
 
 export default defineConfig({
