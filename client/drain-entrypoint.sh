@@ -1,6 +1,6 @@
 #!/bin/sh
-# Rolling updates: Coolify stops the old container once the new one is healthy, but Traefik
-# keeps routing here until Docker reports it dead (~2s refresh). nginx closes its listeners at
+# Rolling updates: the platform stops the old container once the new one is healthy, but the proxy
+# keeps routing here until it sees it gone (~2s for Traefik). nginx closes its listeners at
 # once on SIGQUIT/SIGTERM, which drops those requests (502). So on the stop signal keep nginx
 # serving for SHUTDOWN_DRAIN_SECONDS, then ask it to quit gracefully (finish open requests).
 /docker-entrypoint.sh nginx -g 'daemon off;' &

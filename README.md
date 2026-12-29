@@ -32,13 +32,16 @@ A personal journaling PWA that makes daily reflection an easy habit: a guided 4-
 
 ## 🏠 Host your own
 
+With Docker, nothing to build:
+
 ```bash
-git clone https://github.com/Philippe-arnd/JournalVibecoded.git journal && cd journal
+mkdir journal && cd journal
+curl -fsSL https://github.com/Philippe-arnd/JournalVibecoded/releases/latest/download/journal-selfhost.tar.gz | tar -xz
 sh scripts/setup.sh
-docker compose up -d --build     # http://localhost:8080
+docker compose up -d             # http://localhost:8080
 ```
 
-No outside account is needed: email and dictation are optional. [The guide](docs/self-hosting.md) covers accounts, HTTPS, backups, restore and upgrades; CI follows it on a clean clone.
+No outside account is needed: email and dictation are optional, and HTTPS can come with it. [The guide](docs/self-hosting.md) covers accounts, HTTPS, backups, restore and upgrades, and [hosting platforms or your own Postgres](docs/self-hosting.md#on-a-platform-or-with-your-own-postgres); CI follows it in an empty folder.
 
 ## 🛠 Change it
 
@@ -46,8 +49,8 @@ No outside account is needed: email and dictation are optional. [The guide](docs
 
 ## 📚 Docs
 
--   [`CLAUDE.md`](CLAUDE.md): architecture, deployment (Coolify, zero-downtime rules), encryption, backups. The reference for contributors and agents.
--   [`docs/self-hosting.md`](docs/self-hosting.md): install, back up, restore, upgrade.
+-   [`CLAUDE.md`](CLAUDE.md): architecture, encryption, zero-downtime rules, how our own instance is deployed. The reference for contributors and agents.
+-   [`docs/self-hosting.md`](docs/self-hosting.md): install (Docker Compose, a platform, a managed Postgres), back up, restore, upgrade.
 -   [`docs/api.md`](docs/api.md): the API and MCP, with tokens. [`docs/build-a-front-end.md`](docs/build-a-front-end.md): your own interface, from a sandbox.
 -   [`docs/mirror.md`](docs/mirror.md): keep a copy of the text, automatically.
 -   [`docs/journal-archive.md`](docs/journal-archive.md): the export format, for people and programs that want to read it.

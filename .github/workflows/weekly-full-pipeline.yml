@@ -57,7 +57,7 @@ jobs:
       security-events: write
 
   self-host:
-    name: 🏠 Self-hosting from a clean clone
+    name: 🏠 Self-hosting guide
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -69,8 +69,6 @@ jobs:
           node-version: '24.13.1'
       - run: npm ci
       - run: bash scripts/self-host-check.sh
-      - if: failure()
-        run: docker compose ps -a; docker compose logs --tail=100
 
   docker-validation:
     name: 🐳 Docker Validation

@@ -1,13 +1,26 @@
 #!/bin/bash
-# Follows docs/self-hosting.md on a clean clone (CI): install, accounts without email, moving a
-# journal, backup, restore. Needs Docker and `npm ci` at the root. Creates .env and containers.
+# Follows docs/self-hosting.md (CI): install, accounts without email, moving a journal, backup,
+# restore, HTTPS. Works on the archive of a release, in an empty folder. The images are the ones of
+# this commit, under their published names: built here, or already there with IMAGES_READY=1.
+# Needs Docker and `npm ci` at the root.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source=$PWD
 url=http://localhost:8080
+work=$(mktemp -d)
+trap 'rc=$?; if [ $rc != 0 ]; then docker compose ps -a; docker compose logs --tail=100; fi; docker compose down -v >/dev/null 2>&1 || true; exit $rc' EXIT
 
+if [ -z "${IMAGES_READY:-}" ]; then
+  for part in server client; do docker build -t "ghcr.io/philippe-arnd/journalvibecoded-$part:latest" "$part"; done
+fi
+sh scripts/bundle.sh "$work/journal-selfhost.tar.gz"
+mkdir "$work/journal" && cd "$work/journal"
+tar -xzf "$work/journal-selfhost.tar.gz"
+
+if sh scripts/setup.sh http://localhost:8080 --with-https 2>/dev/null; then echo "HTTPS on http://"; exit 1; fi
 sh scripts/setup.sh
 if sh scripts/setup.sh 2>/dev/null; then echo "setup.sh overwrote .env"; exit 1; fi
-docker compose up -d --build --wait --wait-timeout 180
+docker compose up -d --wait --wait-timeout 180
 [ "$(docker compose exec -T server id -u)" != 0 ]
 curl -fsS $url/api/health; echo
 curl -fsS $url/ | grep -q '<div id="root"'
@@ -19,7 +32,7 @@ a=$(account a@example.org); b=$(account b@example.org)
 [ "$(curl -sS -o /dev/null -w '%{http_code}' $url/api/v1/entries)" = 401 ]
 [ "$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' $url/mcp)" = 401 ]
 curl -fsS $url/.well-known/oauth-protected-resource/mcp | grep -q "$url/mcp"
-node scripts/archive-roundtrip.mjs $url a@example.org "$a" b@example.org "$b"
+(cd "$source" && node scripts/archive-roundtrip.mjs $url a@example.org "$a" b@example.org "$b")
 
 dump=$(mktemp)
 docker compose exec -T db pg_dump -U postgres -Fc journal > "$dump"
@@ -37,4 +50,35 @@ docker compose exec -T db pg_restore -U postgres -d journal --clean --if-exists 
 docker compose up -d --wait --wait-timeout 180
 curl -sS -o /dev/null -w '%{http_code}\n' -X POST $url/api/auth/sign-in/email -H "Origin: $url" -H 'Content-Type: application/json' \
   -d "{\"email\":\"a@example.org\",\"password\":\"$a\"}" | grep -qx 200
+
+# On a bare server: the HTTPS proxy comes with it, and the first account needs no terminal
+docker compose down -v
+rm .env
+# Caddy signs *.localhost itself: no real certificate asked from here
+url=https://journal.localhost
+sh scripts/setup.sh $url --with-https
+sed -i -e 's/^FIRST_USER_EMAIL=.*/FIRST_USER_EMAIL=a@example.org/' -e "s/^FIRST_USER_PASSWORD=.*/FIRST_USER_PASSWORD=$a/" .env
+docker compose up -d --wait --wait-timeout 180
+resolve=(--resolve journal.localhost:443:127.0.0.1 --resolve journal.localhost:80:127.0.0.1)
+curl -fsSk --retry 10 --retry-all-errors --retry-delay 1 "${resolve[@]}" $url/api/health; echo
+curl -sS -o /dev/null -w '%{redirect_url}' "${resolve[@]}" http://journal.localhost/ | grep -q "^$url"
+curl -fsSk -o /dev/null -D "$work/headers" "${resolve[@]}" -X POST $url/api/auth/sign-in/email -H "Origin: $url" \
+  -H 'Content-Type: application/json' -d "{\"email\":\"a@example.org\",\"password\":\"$a\"}"
+grep -qi '^set-cookie: __Secure-.*Secure' "$work/headers"
+
+# Without its settings, the server says all that is missing at once
+if out=$(docker run --rm ghcr.io/philippe-arnd/journalvibecoded-server:latest 2>&1); then echo "started without settings"; exit 1; fi
+grep -q 'DATABASE_URL is not set' <<< "$out" && grep -q 'ENTRY_ENCRYPTION_KEY is not set' <<< "$out"
+
+# On a platform: its own port, and another address for the API
+docker run -d --name journal-client-check -e PORT=8099 -e API_ADDRESS=elsewhere:4000 ghcr.io/philippe-arnd/journalvibecoded-client:latest >/dev/null
+conf=
+for _ in $(seq 20); do
+  if docker exec journal-client-check curl -fsS -o /dev/null http://127.0.0.1:8099/ 2>/dev/null; then
+    conf=$(docker exec journal-client-check cat /etc/nginx/conf.d/default.conf); break
+  fi
+  sleep 1
+done
+docker rm -f journal-client-check >/dev/null
+grep -q 'elsewhere:4000' <<< "$conf"
 echo "Self-hosting guide: OK"

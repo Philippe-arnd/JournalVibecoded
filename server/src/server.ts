@@ -20,7 +20,7 @@ app.set('trust proxy', true);
 app.disable('x-powered-by');
 
 // While draining (SIGTERM), close each connection after its response so no idle keep-alive
-// socket from Traefik is cut under a request at close time.
+// socket from the proxy is cut under a request at close time.
 app.use(trackInflight);
 app.use((_req, res, next) => {
     if (isDraining()) res.set("Connection", "close");
@@ -108,17 +108,17 @@ if (process.env.NODE_ENV !== "test") {
         console.log(`Server running on port ${PORT}`);
     });
 
-    // Node's default keep-alive (5s) is shorter than Traefik's idle timeout (90s): Traefik would
+    // Node's default keep-alive (5s) is shorter than a proxy's idle timeout (90s for Traefik), which would
     // reuse a socket Node just closed and answer 502.
     server.keepAliveTimeout = 95_000;
     server.headersTimeout = 96_000;
 
-    // Deploys stop the old container with SIGTERM once the new one is healthy, but Traefik
-    // keeps routing here until Docker reports it dead (src/lifecycle.ts). So: keep serving for
+    // Deploys stop the old container with SIGTERM once the new one is healthy, but the proxy
+    // keeps routing here until it sees it gone (src/lifecycle.ts). So: keep serving for
     // DRAIN_MS (/health stays 200: uptime probes would count a 503 as downtime), wait for the
     // requests in flight (a transcription takes up to ~20s), then exit. The listener stays open
-    // until the process exits: closing it earlier refuses requests Traefik still sends.
-    // 8s + 20s max, under Coolify's 30s stop timeout. Ctrl-C (SIGINT, local dev) skips the
+    // until the process exits: closing it earlier refuses requests the proxy still sends.
+    // 8s + 20s max, under a 30s stop timeout. Ctrl-C (SIGINT, local dev) skips the
     // drain; a second signal exits at once.
     let stopping = false;
     const shutdown = (signal: string) => {

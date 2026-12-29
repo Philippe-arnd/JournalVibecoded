@@ -111,14 +111,14 @@ jobs:
         run: |
           set -euo pipefail
           files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
-          pattern='(^|/)Dockerfile$|(^|/)\.dockerignore$|^docker-compose[^/]*\.yml$|^\.env\.example$|^scripts/|^client/nginx\.conf$|^server/(package-lock\.json$|drizzle/|src/scripts/)|^\.github/workflows/ci\.yml$'
+          pattern='(^|/)Dockerfile$|(^|/)\.dockerignore$|^docker-compose[^/]*\.yml$|^\.env\.example$|^scripts/|^client/[^/]+\.(conf|sh)$|^server/(package-lock\.json$|drizzle/|src/(scripts|account)/)|^\.github/workflows/ci\.yml$'
           if grep -qE "$pattern" <<< "$files"; then docker=true; else docker=false; fi
           echo "docker=$docker" >> "$GITHUB_OUTPUT"
 
-  # docs/self-hosting.md on a clean clone: builds both images, installs, moves a journal, restores a
-  # backup. No Resend, Whisper or Coolify.
+  # docs/self-hosting.md in an empty folder: builds both images, installs from the archive of a
+  # release, moves a journal, restores a backup, signs in over HTTPS. No Resend or Whisper.
   self-host:
-    name: Self-hosting from a clean clone
+    name: Self-hosting guide
     needs: changes
     if: needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-latest
@@ -130,8 +130,6 @@ jobs:
           node-version: '24.13.1'
       - run: npm ci
       - run: bash scripts/self-host-check.sh
-      - if: failure()
-        run: docker compose ps -a; docker compose logs --tail=100
 
   gate:
     needs: [validation, security-performance, dependency-review, api-contract, changes, self-host]

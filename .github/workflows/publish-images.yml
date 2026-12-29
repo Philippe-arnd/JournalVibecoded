@@ -1,0 +1,93 @@
+name: 🐳 Publish images
+
+# ghcr.io/philippe-arnd/journalvibecoded-server and -client, for people who host the app without
+# building it. Called by release.yml; by hand to publish a release again. Our own
+# production does not use them. Built without any analytics setting.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release to publish, such as 2026.12.30'
+        required: true
+        type: string
+
+concurrency:
+  group: publish-images
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/philippe-arnd/journalvibecoded
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - name: Check the tag
+        run: '[[ $TAG =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(-[0-9]+)?$ ]]'
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Build
+        run: |
+          for part in server client; do
+            docker build -t "$IMAGE-$part:$TAG-$ARCH" -t "$IMAGE-$part:latest" \
+              --build-arg SOURCE_COMMIT="$(git rev-parse HEAD)" \
+              --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
+              --label org.opencontainers.image.version="$TAG" \
+              --label org.opencontainers.image.licenses=AGPL-3.0-only "$part"
+          done
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.13.1'
+      - run: npm ci
+      - name: Host it, lose it, restore it
+        run: IMAGES_READY=1 bash scripts/self-host-check.sh
+      - name: Push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for part in server client; do docker push "$IMAGE-$part:$TAG-$ARCH"; done
+
+  publish:
+    name: Publish for both processors
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # An older release published again does not become "latest"
+          latest=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          for part in server client; do
+            image=$IMAGE-$part
+            tags=(-t "$image:$TAG")
+            if [ "$latest" = "$TAG" ]; then tags+=(-t "$image:latest"); fi
+            docker buildx imagetools create "${tags[@]}" "$image:$TAG-amd64" "$image:$TAG-arm64"
+            docker buildx imagetools inspect "$image:$TAG"
+          done

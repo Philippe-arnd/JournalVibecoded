@@ -1,0 +1,9 @@
+# Added by scripts/setup.sh when there is no source here: runs the published images instead of
+# building them. See docs/self-hosting.md.
+services:
+  server:
+    build: !reset null
+    image: ghcr.io/philippe-arnd/journalvibecoded-server:${JOURNAL_VERSION:-latest}
+  client:
+    build: !reset null
+    image: ghcr.io/philippe-arnd/journalvibecoded-client:${JOURNAL_VERSION:-latest}

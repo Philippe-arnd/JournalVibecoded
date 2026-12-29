@@ -16,7 +16,7 @@
     "db:check-backup": "tsx src/scripts/check-backup.ts",
     "docs:generate": "tsx scripts/generate-docs.ts",
     "sandbox": "tsx scripts/sandbox.ts",
-    "test:rls": "tsx src/scripts/test-rls.ts",
+    "test:rls": "tsx src/scripts/test-rls.ts && tsx src/scripts/test-managed-db.ts",
     "test": "vitest run"
   },
   "dependencies": {
