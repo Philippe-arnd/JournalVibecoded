@@ -6,7 +6,7 @@
 import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { activity, deletedAudio, deletedEntries, entries, entryAudio, entryVersions, milestones } from "../db/schema";
 import { AUDIO_SECTION_NAMES, AUDIO_SECTIONS, TEXT_COLUMNS, type AudioSection, type TextColumn } from "../db/entryFields";
-import { encryptText, isServerEncryptedText, toPlaintext } from "../crypto/entryCrypto";
+import { encryptText, isCurrentText, toPlaintext } from "../crypto/entryCrypto";
 import { ARCHIVE_FORMAT, ARCHIVE_VERSION, SECTION_OF_AUDIO, toArchiveEntry, type Unreadable } from "../archive/format";
 import { htmlToMarkdown } from "../archive/markdown";
 import { ApiError } from "../v1/errors";
@@ -47,10 +47,10 @@ const stampOf = (row: Record<string, any>): Date => row.updatedAt ?? EPOCH;
 const nextStamp = (row?: Record<string, any>) =>
     new Date(Math.max(Date.now(), row ? stampOf(row).getTime() + 1 : 0));
 
-function read(value: string | null | undefined): { text: string | null; unreadable: boolean } {
+function read(value: string | null | undefined, userId: string): { text: string | null; unreadable: boolean } {
     if (!value) return { text: null, unreadable: false };
     try {
-        return { text: toPlaintext(value) || null, unreadable: false };
+        return { text: toPlaintext(value, userId) || null, unreadable: false };
     } catch (error) {
         console.error("[crypto] cannot decrypt a stored value:", (error as Error).message);
         return { text: null, unreadable: true };
@@ -58,19 +58,19 @@ function read(value: string | null | undefined): { text: string | null; unreadab
 }
 
 /** Complete: every section holds visible text (or text that can no longer be read). */
-const isComplete = (row: Record<string, any>) =>
+const isComplete = (row: Record<string, any>, userId: string) =>
     SECTION_NAMES.every((name) => {
-        const { text, unreadable } = read(row[SECTION_COLUMNS[name]]);
+        const { text, unreadable } = read(row[SECTION_COLUMNS[name]], userId);
         return unreadable || hasText(text);
     });
 
-function toEntry(row: Record<string, any>, stored: Iterable<string> = [], format: Format = "html"): Entry {
+function toEntry(row: Record<string, any>, userId: string, stored: Iterable<string> = [], format: Format = "html"): Entry {
     const { entry, audioSections } = splitRow(row, stored);
     const sections = {} as Entry["sections"];
     const unreadable: Section[] = [];
     let completed = true;
     for (const name of SECTION_NAMES) {
-        const value = read(entry[SECTION_COLUMNS[name]]);
+        const value = read(entry[SECTION_COLUMNS[name]], userId);
         if (value.unreadable) unreadable.push(name);
         else if (!hasText(value.text)) completed = false;
         sections[name] = value.text !== null && format === "markdown" ? htmlToMarkdown(value.text) || null : value.text;
@@ -109,12 +109,12 @@ async function recordingsOf(tx: any, userId: string, dates?: string[]) {
 
 async function entryOf(tx: any, userId: string, row: Record<string, any> | undefined, format?: Format): Promise<Entry | null> {
     if (!row) return null;
-    return toEntry(row, (await recordingsOf(tx, userId, [row.entryDate])).get(row.entryDate), format);
+    return toEntry(row, userId, (await recordingsOf(tx, userId, [row.entryDate])).get(row.entryDate), format);
 }
 
 async function entriesOf(tx: any, userId: string, rows: Record<string, any>[], format?: Format) {
     const recordings = await recordingsOf(tx, userId, rows.map((row) => row.entryDate));
-    return rows.map((row) => toEntry(row, recordings.get(row.entryDate), format));
+    return rows.map((row) => toEntry(row, userId, recordings.get(row.entryDate), format));
 }
 
 // --- Activity ---------------------------------------------------------------
@@ -157,7 +157,7 @@ const keepVersion = (tx: any, ctx: Ctx, activityId: number, date: string, sectio
     tx.insert(entryVersions).values({
         userId: ctx.userId, activityId, entryDate: date, section,
         // Never a copy in clear of a text stored before encryption.
-        content: value && !isServerEncryptedText(value) && !read(value).unreadable ? encryptText(read(value).text ?? "") : value,
+        content: value && !isCurrentText(value) && !read(value, ctx.userId).unreadable ? encryptText(read(value, ctx.userId).text ?? "", ctx.userId) : value,
     });
 
 // --- Reads ------------------------------------------------------------------
@@ -189,7 +189,7 @@ export async function listEntries(tx: any, ctx: Ctx, { from, to, q, limit = 50, 
         )).orderBy(desc(entries.entryDate)).limit(batch);
         for (const row of rows) {
             if (wanted === null || SECTION_NAMES.some((name) =>
-                fold(htmlToMarkdown(read(row[SECTION_COLUMNS[name]]).text ?? "")).includes(wanted))) found.push(row);
+                fold(htmlToMarkdown(read(row[SECTION_COLUMNS[name]], ctx.userId).text ?? "")).includes(wanted))) found.push(row);
         }
         if (rows.length < batch) break;
         before = rows.at(-1)!.entryDate;
@@ -249,7 +249,7 @@ export async function exportText(tx: any, ctx: Ctx) {
     const recordings = await recordingsOf(tx, userId);
     const marks = await tx.select().from(milestones).where(eq(milestones.userId, userId)).orderBy(asc(milestones.achievedAt));
     const unreadable: Unreadable[] = [];
-    const days = rows.map((row) => ({ date: row.entryDate, entry: toArchiveEntry(row, toPlaintext, unreadable), recordings: [] }));
+    const days = rows.map((row) => ({ date: row.entryDate, entry: toArchiveEntry(row, (value) => toPlaintext(value, ctx.userId), unreadable), recordings: [] }));
     for (const row of rows) recordings.set(row.entryDate, splitRow(row, recordings.get(row.entryDate)).audioSections);
     await logRead(tx, ctx, rows.map((row) => row.entryDate));
     return {
@@ -284,15 +284,15 @@ async function writeRow(
 ) {
     const { userId, actor } = ctx;
     const changed = (Object.entries(changes) as [TextColumn, string | null][]).filter(([column, value]) => {
-        const now = read(row?.[column]);
+        const now = read(row?.[column], userId);
         return now.unreadable || now.text !== (value || null);
     });
     if (row && changed.length === 0 && !requestKey) return;
 
     const updatedAt = nextStamp(row);
-    const values: Record<string, any> = Object.fromEntries(changed.map(([column, value]) => [column, value ? encryptText(value) : null]));
+    const values: Record<string, any> = Object.fromEntries(changed.map(([column, value]) => [column, value ? encryptText(value, userId) : null]));
     values.updatedAt = updatedAt;
-    values.completed = isComplete({ ...row, ...values });
+    values.completed = isComplete({ ...row, ...values }, userId);
 
     // Which replaced texts to keep: all of them when a token writes. The web's own edits are not
     // kept, except over what a token wrote last (an editor open since before would erase it
@@ -300,7 +300,7 @@ async function writeRow(
     const external = actor.channel !== "web";
     const keep: TextColumn[] = [];
     for (const [column] of changed) {
-        if (external || read(row?.[column]).unreadable) {
+        if (external || read(row?.[column], userId).unreadable) {
             keep.push(column);
             continue;
         }
@@ -367,7 +367,7 @@ export async function appendToEntry(tx: any, ctx: Ctx, date: string, { section, 
             return { appended: false, entry: await entryOf(tx, userId, row) };
         }
     }
-    const current = read(row?.[column]);
+    const current = read(row?.[column], userId);
     if (current.unreadable) {
         throw new ApiError(409, "unreadable_section", `The server cannot decrypt the ${section} section of ${date}: nothing can be added to it.`);
     }
@@ -408,7 +408,7 @@ export async function listTrash(tx: any, ctx: Ctx) {
         items: rows.map((row: any) => {
             const legacy = AUDIO_SECTION_NAMES.filter((name) => row.entry?.[AUDIO_SECTIONS[name]]);
             const stored = audio.filter((a: any) => a.of === row.id).map((a: any) => a.section);
-            const { sections, recordings, unreadable } = toEntry({ entryDate: row.entryDate, ...reviveRow(row.entry) }, [...stored, ...legacy]);
+            const { sections, recordings, unreadable } = toEntry({ entryDate: row.entryDate, ...reviveRow(row.entry) }, ctx.userId, [...stored, ...legacy]);
             return { id: row.id, date: row.entryDate, deletedAt: row.deletedAt.toISOString(), sections, recordings, unreadable };
         }),
     };
@@ -436,7 +436,7 @@ export async function restoreDay(tx: any, ctx: Ctx, id: string): Promise<{ date:
     if (!trashed) throw new ApiError(404, "not_found", "This day is no longer in the trash.");
 
     const row = await readRow(tx, userId, date);
-    const holdsText = row && TEXT_COLUMNS.some((column) => { const { text, unreadable } = read(row[column]); return unreadable || hasText(text); });
+    const holdsText = row && TEXT_COLUMNS.some((column) => { const { text, unreadable } = read(row[column], userId); return unreadable || hasText(text); });
     const recordings = row ? splitRow(row, (await recordingsOf(tx, userId, [date])).get(date)).audioSections : (await recordingsOf(tx, userId, [date])).get(date) ?? [];
     if (holdsText || recordings.length > 0) {
         throw new ApiError(409, "day_taken", `Something else is written or recorded on ${date}. Delete it first to bring the old day back.`);
@@ -513,7 +513,7 @@ export async function getActivity(tx: any, ctx: Ctx, id: number) {
         activity: toActivity(found, (await undoableOf(tx, ctx, [id])).has(id)),
         changedSince: !!(row && found.resultAt && stampOf(row) > found.resultAt),
         changes: versions.filter((v: any) => SECTION_OF_COLUMN[v.section]).map((v: any) => ({
-            section: SECTION_OF_COLUMN[v.section], before: read(v.content).text, now: read(row?.[v.section]).text,
+            section: SECTION_OF_COLUMN[v.section], before: read(v.content, ctx.userId).text, now: read(row?.[v.section], ctx.userId).text,
         })),
     };
 }
@@ -552,7 +552,7 @@ export async function undoActivity(tx: any, ctx: Ctx, id: number): Promise<{ dat
     const ofDay = and(eq(entries.userId, userId), eq(entries.entryDate, date));
     // The write had created the day: undoing it leaves no empty one behind.
     const removes = empty && (found.action === "create" || found.action === "undo");
-    values.completed = isComplete(after);
+    values.completed = isComplete(after, userId);
     values.updatedAt = updatedAt;
     if (removes) await tx.delete(entries).where(ofDay);
     else if (row) await tx.update(entries).set(values).where(ofDay);

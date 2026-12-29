@@ -155,8 +155,8 @@ describe('import', () => {
         expect(sync.entries).toHaveLength(2);
         // Encrypted again, with this instance's key.
         const { rows } = await b.pg.query<any>('SELECT professional_recap FROM entries WHERE user_id = $1 ORDER BY entry_date', [user.id]);
-        expect(b.crypto.openText(rows[0].professional_recap)).toBe('old text');
-        expect(rows[0].professional_recap).toMatch(/^jenc1:/);
+        expect(b.crypto.openText(rows[0].professional_recap, user.id)).toBe('old text');
+        expect(rows[0].professional_recap).toMatch(/^jenc\d:/);
 
         const again = await openArchive(source.blob);
         expect(again).toMatchObject({ days: [], present: ['2025-12-31', '2026-01-01', '2026-01-02'] });

@@ -5,7 +5,7 @@ import request from 'supertest';
 import app from '../server';
 import { auth } from '../auth';
 import { withRLS } from '../db';
-import { encryptText, sealAudio, openAudio, packAudio } from '../crypto/entryCrypto';
+import { encryptText, isServerEncryptedAudio, sealAudio, openAudio, packAudio } from '../crypto/entryCrypto';
 
 // The client's plain packed audio format: [0][mime length][mime][bytes].
 const plainAudio = (bytes: number[]) => Buffer.concat([Buffer.from([0]), packAudio('audio/webm', Buffer.from(bytes))]);
@@ -114,7 +114,7 @@ describe('Entries Routes', () => {
 
         const response = await request(app)
             .post('/api/entries')
-            .send({ entry_date: '2026-01-01', gratitude_audio: encryptText('data:audio/webm;base64,AAAA') });
+            .send({ entry_date: '2026-01-01', gratitude_audio: encryptText('data:audio/webm;base64,AAAA', 'user-1') });
 
         expect(response.status).toBe(400);
         expect(withRLS).not.toHaveBeenCalled(); // the text is not half saved
@@ -146,8 +146,8 @@ describe('Entries Routes', () => {
 
             expect(response.status).toBe(200);
             const values = calls.find(([m]) => m === 'values')![1];
-            expect(values.data[0]).toBe(0x81); // sealed by the server
-            expect(Buffer.compare(openAudio(values.data), bytes)).toBe(0);
+            expect(isServerEncryptedAudio(values.data)).toBe(true); // sealed by the server
+            expect(Buffer.compare(openAudio(values.data, 'user-1'), bytes)).toBe(0);
             expect(values.section).toBe('gratitude_audio');
             expect(calls.find(([m]) => m === 'onConflictDoUpdate')![1].set.data).toBe(values.data);
             const legacyClear = calls.find(([m]) => m === 'set')![1];
@@ -162,7 +162,7 @@ describe('Entries Routes', () => {
             const response = await request(app)
                 .put('/api/entries/audio/2026-01-01/gratitude_audio')
                 .set('Content-Type', 'application/octet-stream')
-                .send(sealAudio(plainAudio([1, 2, 3, 4])));
+                .send(sealAudio(plainAudio([1, 2, 3, 4]), 'user-1'));
 
             expect(response.status).toBe(400);
             expect(calls).toEqual([]);
@@ -179,7 +179,7 @@ describe('Entries Routes', () => {
 
         it('GET returns the stored bytes', async () => {
             (auth.api.getSession as any).mockResolvedValue(mockSession);
-            const { tx } = fakeTx([[{ data: sealAudio(plainAudio([9, 8, 7])) }]]);
+            const { tx } = fakeTx([[{ data: sealAudio(plainAudio([9, 8, 7]), 'user-1') }]]);
             (withRLS as any).mockImplementation(async (_userId: string, cb: any) => cb(tx));
 
             const response = await request(app).get('/api/entries/audio/2026-01-01/gratitude_audio')

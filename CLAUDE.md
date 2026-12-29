@@ -269,7 +269,13 @@ server encrypts before writing and decrypts after reading, with `ENTRY_ENCRYPTIO
 The server refuses to start without it. **Losing this key loses every entry**: keep a copy
 outside the server.
 
-- Text columns: `jenc1:` + base64(iv | ciphertext | GCM tag). Audio: `0x81` | iv | ct | tag.
+- Text columns: a prefix + base64(iv | ciphertext | GCM tag). Audio: a first byte | iv | ct | tag.
+  `jenc1:` / `0x81`: the key itself. `jenc2:` / `0x82`: a key per user, derived from it (HKDF), so
+  a value placed in another user's row cannot be read. Every function that opens or seals takes
+  the row's `userId`.
+- `format.perUser` says which of the two is written. **A new format takes two releases**: one that
+  reads it, then one that writes it and converts. During a rolling deploy, and after a rollback,
+  the previous version serves the same database and must be able to read it.
 - Clients send plaintext only: `sealText` encrypts any text as typed, `sealAudio` takes the plain
   packed format and refuses the rest (400). The formats above and the older ones below are read
   from the database only, never from a request.
@@ -277,8 +283,8 @@ outside the server.
   constant that was in the public bundle. That key now lives only on the server as
   `LEGACY_ENCRYPTION_KEY` (compose maps it from `VITE_ENCRYPTION_KEY`), to read old values.
 - `src/scripts/migrate-encryption.ts` runs at every boot (Dockerfile CMD, after RLS): it
-  re-encrypts legacy text, moves legacy audio columns into `entry_audio` and re-seals old audio.
-  Idempotent, checks a round trip before each write, leaves `updatedAt` alone and logs
+  converts texts (entries, versions, trash) and recordings (also in the trash) to the format
+  written, and moves legacy audio columns into `entry_audio`. Idempotent, locks each row, checks a round trip before each write, leaves `updatedAt` alone and logs
   `[migrate-encryption] done {...}`. Values it cannot read are left untouched and counted
   in `failures`. Database reads accept every legacy format, so nothing depends on it having run.
 

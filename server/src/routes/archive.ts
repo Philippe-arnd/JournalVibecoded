@@ -54,7 +54,7 @@ router.get("/export", async (req, res) => {
         // Recordings kept in the old columns, for the sections that have no newer one.
         const legacy = new Map<string, string>();
         for (const row of rows) {
-            dayOf(row.entryDate).entry = toArchiveEntry(row, toPlaintext, unreadable);
+            dayOf(row.entryDate).entry = toArchiveEntry(row, (value) => toPlaintext(value, userId), unreadable);
             for (const name of AUDIO_SECTION_NAMES) {
                 const value = row[AUDIO_SECTIONS[name]];
                 if (value) legacy.set(`${row.entryDate}|${name}`, value);
@@ -89,9 +89,9 @@ router.get("/export", async (req, res) => {
                             eq(entryAudio.userId, userId), eq(entryAudio.entryDate, day.date), eq(entryAudio.section, name),
                         )));
                         if (!row) continue; // deleted since the export started
-                        packed = readAudio(() => audioToPacked(row.data));
+                        packed = readAudio(() => audioToPacked(row.data, userId));
                     } else {
-                        packed = readAudio(() => legacyAudioToPacked(legacy.get(key)!));
+                        packed = readAudio(() => legacyAudioToPacked(legacy.get(key)!, userId));
                     }
                     const { mime, bytes } = readAudio(() => unpackAudio(packed));
                     const file = recordingFile(day.date, section, mime);
@@ -164,7 +164,7 @@ function parseTime(value: unknown, name: string): Date | null {
 }
 
 // Request body -> encrypted values. Nothing from the archive reaches the database unchecked.
-function parseDay(body: any) {
+function parseDay(body: any, userId: string) {
     let entry: Record<string, any> | null = null;
     if (body?.entry !== null && body?.entry !== undefined) {
         if (typeof body.entry !== "object") throw new InvalidDay("entry is not an object");
@@ -172,7 +172,7 @@ function parseDay(body: any) {
         for (const column of TEXT_COLUMNS) {
             const value = body.entry[column] ?? null;
             if (value !== null && typeof value !== "string") throw new InvalidDay(`${column} is not text`);
-            entry[column] = value ? encryptText(value) : value;
+            entry[column] = value ? encryptText(value, userId) : value;
         }
     }
     if (!Array.isArray(body?.recordings)) throw new InvalidDay("recordings is not a list");
@@ -185,7 +185,7 @@ function parseDay(body: any) {
         const bytes = Buffer.from(r.data, "base64");
         if (bytes.toString("base64") !== r.data) throw new InvalidDay("recording is not base64");
         if (bytes.length > MAX_RECORDING_BYTES) throw new InvalidDay("recording is too large");
-        return { section: AUDIO_OF_SECTION[r.section as SectionName], data: encryptAudio(packAudio(r.mimeType, bytes)) };
+        return { section: AUDIO_OF_SECTION[r.section as SectionName], data: encryptAudio(packAudio(r.mimeType, bytes), userId) };
     });
     if (!entry && recordings.length === 0) throw new InvalidDay("the day is empty");
     return { entry, recordings };
@@ -196,8 +196,8 @@ router.put("/days/:date", json({ limit: MAX_DAY_BYTES }), async (req, res) => {
     const date = req.params.date;
     try {
         if (!isDate(date)) throw new InvalidDay("not a calendar date");
-        const { entry, recordings } = parseDay(req.body);
         const userId = userIdOf(req);
+        const { entry, recordings } = parseDay(req.body, userId);
         // Now, not the original date: devices only fetch what changed since their last sync.
         const now = new Date();
         const added = await withRLS(userId, async (tx) => {

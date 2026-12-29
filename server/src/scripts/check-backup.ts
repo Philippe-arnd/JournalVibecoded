@@ -7,7 +7,7 @@
 import { eq, sql } from "drizzle-orm";
 import { adminDb } from "../db/index";
 import { deletedAudio, deletedEntries, entries, entryAudio, entryVersions, RLS_TABLES } from "../db/schema";
-import { AUDIO_SERVER_V1, assertEncryptionConfigured, audioToPacked, dataUrlToPacked, isServerEncryptedText, toPlaintext } from "../crypto/entryCrypto";
+import { assertEncryptionConfigured, audioToPacked, dataUrlToPacked, isServerEncryptedAudio, isServerEncryptedText, toPlaintext } from "../crypto/entryCrypto";
 
 const TEXTS = ["professionalRecap", "personalRecap", "learningReflections", "gratitude", "aiFeedback", "aiCitedEntries"] as const;
 const OLD_AUDIO = ["professionalRecapAudio", "personalRecapAudio", "learningReflectionsAudio", "gratitudeAudio"] as const;
@@ -47,37 +47,38 @@ async function main() {
             unreadable++;
         }
     };
-    const checkRow = (row: Record<string, any>) => {
+    const checkRow = (row: Record<string, any>, userId: string) => {
         for (const key of TEXTS) {
             const value = row[key];
-            if (value) check(!isServerEncryptedText(value), () => toPlaintext(value));
+            if (value) check(!isServerEncryptedText(value), () => toPlaintext(value, userId));
         }
         for (const key of OLD_AUDIO) {
             const value = row[key];
-            if (value) check(true, () => dataUrlToPacked(toPlaintext(value)));
+            if (value) check(true, () => dataUrlToPacked(toPlaintext(value, userId)));
         }
     };
-    const checkAudio = (data: Buffer) => check(data[0] !== AUDIO_SERVER_V1, () => audioToPacked(data));
+    const checkAudio = ({ data, userId }: { data: Buffer; userId: string }) =>
+        check(!isServerEncryptedAudio(data), () => audioToPacked(data, userId));
     // One row at a time: recordings can be large.
     for (const { id } of await adminDb.select({ id: entries.id }).from(entries)) {
         const [row] = await adminDb.select().from(entries).where(eq(entries.id, id));
-        checkRow(row);
+        checkRow(row, row.userId);
     }
     for (const { id } of await adminDb.select({ id: entryAudio.id }).from(entryAudio)) {
-        const [{ data }] = await adminDb.select({ data: entryAudio.data }).from(entryAudio).where(eq(entryAudio.id, id));
-        checkAudio(data);
+        const [row] = await adminDb.select({ data: entryAudio.data, userId: entryAudio.userId }).from(entryAudio).where(eq(entryAudio.id, id));
+        checkAudio(row);
     }
     if (!older) {
-        for (const { entry } of await adminDb.select({ entry: deletedEntries.entry }).from(deletedEntries)) {
-            if (entry) checkRow(entry as Record<string, any>);
+        for (const { entry, userId } of await adminDb.select({ entry: deletedEntries.entry, userId: deletedEntries.userId }).from(deletedEntries)) {
+            if (entry) checkRow(entry as Record<string, any>, userId);
         }
-        for (const { content } of await adminDb.select({ content: entryVersions.content }).from(entryVersions)) {
+        for (const { content, userId } of await adminDb.select({ content: entryVersions.content, userId: entryVersions.userId }).from(entryVersions)) {
             // What could not be read when it was replaced is kept as it was: not a fault of the backup.
-            if (content && isServerEncryptedText(content)) check(false, () => toPlaintext(content));
+            if (content && isServerEncryptedText(content)) check(false, () => toPlaintext(content, userId));
         }
         for (const { id } of await adminDb.select({ id: deletedAudio.id }).from(deletedAudio)) {
-            const [{ data }] = await adminDb.select({ data: deletedAudio.data }).from(deletedAudio).where(eq(deletedAudio.id, id));
-            checkAudio(data);
+            const [row] = await adminDb.select({ data: deletedAudio.data, userId: deletedAudio.userId }).from(deletedAudio).where(eq(deletedAudio.id, id));
+            checkAudio(row);
         }
     }
     console.log(`texts and recordings: ${readable} readable, ${unreadable} unreadable`);
