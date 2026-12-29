@@ -13,7 +13,7 @@ import { entries, entryAudio } from "../db/schema";
 import { eq, isNotNull, or, sql } from "drizzle-orm";
 import {
     assertEncryptionConfigured, encryptText, toPlaintext, isServerEncryptedText,
-    sealAudio, legacyAudioToPayload, audioToPacked, TEXT_PREFIX, AUDIO_SERVER_V1,
+    encryptAudio, legacyAudioToPacked, audioToPacked, TEXT_PREFIX, AUDIO_SERVER_V1,
 } from "../crypto/entryCrypto";
 import { TEXT_COLUMNS, AUDIO_SECTIONS, AUDIO_SECTION_NAMES } from "../db/entryFields";
 
@@ -54,9 +54,9 @@ export async function migrateEncryption(db: any = adminDb) {
                 const value = row[column];
                 if (!value) continue;
                 try {
-                    const payload = legacyAudioToPayload(value);
-                    const sealed = sealAudio(payload);
-                    if (!audioToPacked(sealed).equals(audioToPacked(payload))) throw new Error("round-trip mismatch");
+                    const packed = legacyAudioToPacked(value);
+                    const sealed = encryptAudio(packed);
+                    if (!audioToPacked(sealed).equals(packed)) throw new Error("round-trip mismatch");
                     await tx.insert(entryAudio)
                         .values({ userId: row.userId, entryDate: row.entryDate, section, data: sealed })
                         .onConflictDoNothing({ target: [entryAudio.userId, entryAudio.entryDate, entryAudio.section] });
@@ -78,8 +78,9 @@ export async function migrateEncryption(db: any = adminDb) {
         .from(entryAudio).where(sql`substring(${entryAudio.data} from 1 for 1) <> ${SERVER_AUDIO_MARKER}`);
     for (const row of clientAudio) {
         try {
-            const sealed = sealAudio(row.data as Buffer);
-            if (!audioToPacked(sealed).equals(audioToPacked(row.data as Buffer))) throw new Error("round-trip mismatch");
+            const packed = audioToPacked(row.data as Buffer);
+            const sealed = encryptAudio(packed);
+            if (!audioToPacked(sealed).equals(packed)) throw new Error("round-trip mismatch");
             await db.update(entryAudio).set({ data: sealed }).where(eq(entryAudio.id, row.id));
             stats.audioResealed += 1;
         } catch (error) {

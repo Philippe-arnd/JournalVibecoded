@@ -3,7 +3,7 @@ import request from 'supertest';
 import app from '../server';
 import { auth } from '../auth';
 import { withRLS } from '../db';
-import { isServerEncryptedText, openText, sealAudio, openAudio, packAudio } from '../crypto/entryCrypto';
+import { isServerEncryptedText, openText, encryptText, sealAudio, openAudio, packAudio } from '../crypto/entryCrypto';
 
 // The client's plain packed audio format: [0][mime length][mime][bytes].
 const plainAudio = (bytes: number[]) => Buffer.concat([Buffer.from([0]), packAudio('audio/webm', Buffer.from(bytes))]);
@@ -127,6 +127,33 @@ describe('Entries Routes', () => {
         expect(openText(inserted.professionalRecap)).toBe('New work');
     });
 
+    it('POST /api/entries stores text in the stored format as ordinary text', async () => {
+        (auth.api.getSession as any).mockResolvedValue(mockSession);
+        const { tx, calls } = fakeTx([undefined, [], []]);
+        (withRLS as any).mockImplementation(async (_userId: string, cb: any) => cb(tx));
+
+        const text = encryptText('something else');
+        const response = await request(app)
+            .post('/api/entries')
+            .send({ entry_date: '2026-01-01', gratitude: text, ai_feedback: text });
+
+        expect(response.status).toBe(200);
+        const inserted = calls.find(([m]) => m === 'values')![1];
+        expect(openText(inserted.gratitude)).toBe(text);
+        expect(openText(inserted.aiFeedback)).toBe(text);
+    });
+
+    it('POST /api/entries rejects a legacy recording that is not a data URL', async () => {
+        (auth.api.getSession as any).mockResolvedValue(mockSession);
+
+        const response = await request(app)
+            .post('/api/entries')
+            .send({ entry_date: '2026-01-01', gratitude_audio: encryptText('data:audio/webm;base64,AAAA') });
+
+        expect(response.status).toBe(400);
+        expect(withRLS).not.toHaveBeenCalled(); // the text is not half saved
+    });
+
     it('POST /api/entries moves legacy audio fields from older clients to entry_audio', async () => {
         (auth.api.getSession as any).mockResolvedValue(mockSession);
         // entry upsert, audio upsert, legacy column clear, list, list audio
@@ -191,6 +218,20 @@ describe('Entries Routes', () => {
             expect(calls.find(([m]) => m === 'onConflictDoUpdate')![1].set.data).toBe(values.data);
             const legacyClear = calls.find(([m]) => m === 'set')![1];
             expect(legacyClear.gratitudeAudio).toBeNull();
+        });
+
+        it('PUT rejects a payload that is not in the client format', async () => {
+            (auth.api.getSession as any).mockResolvedValue(mockSession);
+            const { tx, calls } = fakeTx([undefined, undefined]);
+            (withRLS as any).mockImplementation(async (_userId: string, cb: any) => cb(tx));
+
+            const response = await request(app)
+                .put('/api/entries/audio/2026-01-01/gratitude_audio')
+                .set('Content-Type', 'application/octet-stream')
+                .send(sealAudio(plainAudio([1, 2, 3, 4])));
+
+            expect(response.status).toBe(400);
+            expect(calls).toEqual([]);
         });
 
         it('rejects an unknown section or a bad date', async () => {

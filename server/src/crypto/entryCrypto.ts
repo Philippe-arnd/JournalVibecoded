@@ -8,7 +8,8 @@
 //   audio 0x81 | iv[12] | ciphertext | tag[16]                     AES-256-GCM, over the client's
 //         packed plaintext [mime length][mime][audio bytes] (client utils/audioFormat.js)
 //
-// Formats still read (written by older clients, converted by scripts/migrate-encryption.ts):
+// Formats still read from the database (written by older clients, converted by
+// scripts/migrate-encryption.ts), never accepted from a request:
 //   text  CryptoJS passphrase output ("U2FsdGVkX1..." = "Salted__"), AES-256-CBC, EVP_BytesToKey MD5
 //   text  plaintext (never encrypted)
 //   audio 0x01 | iv[12] | ciphertext+tag  AES-GCM with SHA-256(VITE_ENCRYPTION_KEY) (client, 2026-12)
@@ -103,7 +104,7 @@ function decryptCryptoJs(value: string): string {
 }
 
 /**
- * Any stored or received text -> plaintext. Server ciphertext and CryptoJS ciphertext are
+ * Any stored text -> plaintext. Server ciphertext and CryptoJS ciphertext are
  * decrypted; anything else is plaintext already. Throws if a ciphertext cannot be decrypted:
  * callers decide whether to fail or keep the value untouched.
  */
@@ -119,11 +120,13 @@ export function encryptText(plain: string): string {
     return TEXT_PREFIX + gcmEncrypt(serverKey(), Buffer.from(plain, "utf8")).toString("base64");
 }
 
-/** Text from a client (plaintext, or CryptoJS from an older cached bundle) -> stored form. */
+/**
+ * Text from a client -> stored form. Clients send plaintext: whatever the value looks like, it
+ * is what the user typed.
+ */
 export function sealText(value: string | null | undefined): string | null | undefined {
     if (value === null || value === undefined || value === "") return value;
-    if (isServerEncryptedText(value)) return value; // never double-encrypt
-    return encryptText(toPlaintext(value));
+    return encryptText(value);
 }
 
 /** Stored text -> plaintext for the API. A value that cannot be decrypted is returned as is. */
@@ -137,7 +140,7 @@ export function openText(value: string | null | undefined): string | null | unde
     }
 }
 
-/** Any audio payload (stored or received) -> client packed plaintext ([mimeLen][mime][bytes]). */
+/** Stored audio, in any format -> client packed plaintext ([mimeLen][mime][bytes]). */
 export function audioToPacked(data: Buffer): Buffer {
     switch (data[0]) {
         case AUDIO_SERVER_V1:
@@ -155,11 +158,18 @@ export function audioToPacked(data: Buffer): Buffer {
     }
 }
 
-const isServerEncryptedAudio = (data: Buffer): boolean => data[0] === AUDIO_SERVER_V1;
+/** Packed plaintext -> stored form. */
+export function encryptAudio(packed: Buffer): Buffer {
+    return Buffer.concat([Buffer.from([AUDIO_SERVER_V1]), gcmEncrypt(serverKey(), packed)]);
+}
 
+/** The payload is not in the format clients send: the request is wrong, not the server. */
+export class InvalidAudioError extends Error {}
+
+/** Audio from a client ([0][mimeLen][mime][bytes]) -> stored form. */
 export function sealAudio(data: Buffer): Buffer {
-    if (isServerEncryptedAudio(data)) return data;
-    return Buffer.concat([Buffer.from([AUDIO_SERVER_V1]), gcmEncrypt(serverKey(), audioToPacked(data))]);
+    if (data[0] !== AUDIO_CLIENT_PLAIN) throw new InvalidAudioError(`Unsupported audio format ${data[0]}`);
+    return encryptAudio(data.subarray(1));
 }
 
 /** Stored audio -> the client's plain v0 format (what utils/audioFormat.js decodes). */
@@ -173,14 +183,18 @@ export function packAudio(mime: string, bytes: Buffer): Buffer {
     return Buffer.concat([Buffer.from([mimeBytes.length]), mimeBytes, bytes]);
 }
 
+/** A base64 data URL -> packed plaintext. */
+export function dataUrlToPacked(dataUrl: string): Buffer {
+    const match = /^data:([^;,]*)(?:;[^,;]*)*;base64,(.*)$/s.exec(dataUrl);
+    if (!match) throw new InvalidAudioError("Audio is not a base64 data URL");
+    const bytes = Buffer.from(match[2], "base64");
+    if (bytes.length === 0) throw new InvalidAudioError("Audio is empty");
+    return packAudio(match[1] || "audio/webm", bytes);
+}
+
 /** A legacy audio column value (CryptoJS-encrypted, or plain, data URL) -> packed plaintext. */
 export function legacyAudioToPacked(value: string): Buffer {
-    const dataUrl = toPlaintext(value);
-    const match = /^data:([^;,]*)(?:;[^,;]*)*;base64,(.*)$/s.exec(dataUrl);
-    if (!match) throw new Error("Legacy audio is not a base64 data URL");
-    const bytes = Buffer.from(match[2], "base64");
-    if (bytes.length === 0) throw new Error("Legacy audio is empty");
-    return packAudio(match[1] || "audio/webm", bytes);
+    return dataUrlToPacked(toPlaintext(value));
 }
 
 /** A legacy audio column value -> the client's plain v0 format, as a client would upload it. */
