@@ -9,8 +9,8 @@ A personal journaling PWA that makes daily reflection an easy habit: a guided 4-
 ## ✨ Features
 
 -   **Guided 4-step flow**, one card per section, auto-saved.
--   **Voice dictation**: text appears while you talk (progressive transcription); the recording is kept with the entry and downloaded only when played.
--   **Private**: transcription runs on our own server (no third-party AI); text and audio are encrypted at rest (AES-256-GCM); usage analytics are self-hosted and never include content.
+-   **Voice dictation**: the text appears a few seconds after you stop; the recording is kept with the entry and downloaded only when played.
+-   **Private**: transcription runs on our own server (no third-party AI); text and audio are encrypted at rest (AES-256-GCM) with a key the server holds, which protects a stolen copy and is not end-to-end encryption; usage statistics are anonymous, without cookies, and never include content.
 -   **Timeline, calendar and streaks**, with an encrypted local cache so the timeline shows at once.
 -   **Yours to take away**: export the whole journal, recordings included, as a ZIP readable without the app, and import it into any instance ([format](docs/journal-archive.md)).
 -   **Installable PWA** with an offline app shell.

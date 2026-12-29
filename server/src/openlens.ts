@@ -8,8 +8,9 @@
 // the browser). Without them, or under tests, this is a no-op.
 //
 // Privacy: nothing here reads a request body, header or URL. Entries and audio
-// are never sent; route stats keep the route template (`/api/entries/:id`),
-// server errors carry the user id the browser SDK identifies with.
+// are never sent; route stats keep the route template (`/api/entries/:id`), and
+// server errors carry no user id. The privacy page
+// (client/src/views/PrivacyPolicyView.jsx) promises it (#352).
 import type { Request, RequestHandler, ErrorRequestHandler } from "express";
 import { OpenLens } from "@openlens-obs/node";
 
@@ -28,24 +29,27 @@ export const lens: OpenLens | null =
           })
         : null;
 
-// The signed-in user: requireAuth puts the better-auth session on req.session.
-const userOf = (req: any): string | undefined => req.session?.user?.id;
-
 /** First middleware: route stats, runtime health, request context. */
 export const lensRequests = (): RequestHandler =>
-    lens ? lens.express({ user: userOf }) : (_req, _res, next) => next();
+    lens ? lens.express() : (_req, _res, next) => next();
+
+// A failed Drizzle query puts its parameters (account id, stored texts) in its message: only the
+// database's own error is reported or logged.
+export const reportable = (err: any): unknown => (err?.query !== undefined && err.cause ? err.cause : err);
 
 /** Error handler, after the routes: reports the error, then hands it on. */
-export const lensErrors = (): ErrorRequestHandler =>
-    lens ? lens.expressErrors() : (err, _req, _res, next) => next(err);
+export const lensErrors = (): ErrorRequestHandler => {
+    if (!lens) return (err, _req, _res, next) => next(err);
+    const report = lens.expressErrors() as ErrorRequestHandler;
+    return (err, req, res, next) => report(reportable(err), req, res, () => next(err));
+};
 
 /** An error a route catches itself (it answers 5xx, so lensErrors never sees it). */
 export function lensCapture(err: unknown, req: Request): void {
     if (!lens) return;
     const r = req as any;
-    lens.captureException(err, {
-        ...(r.openlens || {}),
-        distinctId: userOf(r),
+    lens.captureException(reportable(err), {
+        traceId: r.openlens?.traceId,
         route: r.route?.path ? `${r.baseUrl || ""}${r.route.path}` : undefined,
         method: req.method,
     });

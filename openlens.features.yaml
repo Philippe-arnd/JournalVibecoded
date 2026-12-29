@@ -17,7 +17,7 @@ features:
     area: Access
     entry:
       routes: ["/", "/login", "/signup"]
-    success: $identify
+    success: signed_in
     server: ["GET /api/auth/*"]
     paths: ["client/src/views/LandingView.jsx", "client/src/views/LoginView.jsx", "client/src/contexts/AuthContext.jsx"]
   - key: write-entry

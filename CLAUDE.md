@@ -638,9 +638,10 @@ The client reports usage to OpenLens (`client/src/openlens.js`, https://openlens
 - Releases: `.github/workflows/openlens-release.yml` records each push to main in OpenLens (release = first 7 chars of the commit, as the SDKs send it). Do not remove it. After each deploy, read `release_report` through the OpenLens MCP server; when the verdict is `regressed`, read its evidence, fix the cause or roll back, say so in the change that follows, and do not ship further features on top of it.
 - Flags: remove those the MCP tool `stale_flags` reports in `ready_to_remove`, both in OpenLens (`openlens-cli flags delete <key>`) and the `isEnabled` branch in the code (keep the path users now get when it is on for everyone, drop it when off).
 - `openlens-cli verify` lists the release layers that are active; keep them all active.
-- Never send names, emails or content to OpenLens: ids, roles, plans and event names only.
+- Statistics are anonymous for everyone (#352): `cookieless`, no replay, no `identify`, no user id from the server (`openlens-anonymous.test.ts`). Never send ids, names, emails or content. `PrivacyPolicyView.jsx` says what is collected: change both together.
+- No admin page, script or log may show a user's content: counts only. The privacy page promises it.
 - Build-time config: `VITE_OPENLENS_HOST` and `VITE_OPENLENS_KEY` (a public capture key). Without them the SDK is not loaded.
-- The browser SDK is initialised by `client/src/openlens.js` itself (no `data-key`), to pass `traceOrigins` = the `VITE_API_URL` origin: API calls then carry `x-openlens-session`, allowed in the server's CORS.
+- The browser SDK is initialised by `client/src/openlens.js` itself (no `data-key`), so that its `traceparent` wrapper covers calls to the `VITE_API_URL` origin. The CORS still allows `x-openlens-session`, which older bundles send.
 - Source maps: Vite builds them `hidden` (no `sourceMappingURL`); `client/Dockerfile` moves them to `/openlens-sourcemaps` (never served by nginx) with `RELEASE` and `HOST`, and `client/openlens-sourcemaps.sh` (nginx `/docker-entrypoint.d/`) uploads them at container start when `OPENLENS_SOURCEMAP_TOKEN` (OpenLens API token, write scope) is set in Coolify. Never serve the maps.
 - Server side (`server/src/openlens.ts`, SDK `@openlens-obs/node` from npm, an ES module loaded through `require(esm)`): route stats, runtime health, outgoing calls per host (Resend, Whisper) and server errors. `OPENLENS_HOST` / `OPENLENS_KEY` at runtime, defaulting to the `VITE_` values; off under tests. A route that catches its own error and answers 5xx must call `lensCapture(error, req)`. Release = first 7 chars of `SOURCE_COMMIT`, as in the browser. To update the SDK, bump `@openlens-obs/node` (Renovate does it).
 
@@ -648,7 +649,7 @@ The client reports usage to OpenLens (`client/src/openlens.js`, https://openlens
 
 Coolify backs up **journal-postgres-19** itself (Backups tab of the resource): database `journal`,
 every night at 03:23 UTC, `pg_dump` custom format, last 14 kept on the server and a copy in the
-Scaleway bucket (S3 storage `Backup_Scaleway`, 30 days). Check the executions there; a healthy
+Scaleway bucket (S3 storage `Backup_Scaleway`; Coolify shows no retention limit for it). Check the executions there; a healthy
 dump is a few MB (4.8 MB on 2026-12-19, 86 entries with audio).
 
 Dump as `postgres`: `app_user` is subject to RLS, so a dump made with it is empty.

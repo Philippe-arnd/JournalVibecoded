@@ -31,6 +31,9 @@ export async function startInstance() {
     const { default: app } = await import('../../server');
     const crypto = await import('../../crypto/entryCrypto');
     const { db, adminDb } = await import('../../db');
+    // One connection each: pglite-socket shares one session between all of them, and a new
+    // connection opened while others are busy sometimes gets an empty answer.
+    for (const { $client } of [db, adminDb]) ($client as any).options.max = 1;
     const server = app.listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
     const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

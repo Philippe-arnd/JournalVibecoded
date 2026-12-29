@@ -4,7 +4,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Flame } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import DOMPurify from 'dompurify';
+import { SOURCE_URL } from '../source';
 import Logo from '../components/Logo';
 import DailysInsights from './DailysInsights';
 import PasswordInput from '../components/PasswordInput';
@@ -776,6 +778,10 @@ function SettingsModal({ onClose, onSignOut, onImported }) {
                 >
                   <LogOut size={16} /> Sign Out
                 </button>
+                <p className="mt-4 text-center text-xs text-journal-500">
+                  <Link to="/privacy" className="inline-block p-2 underline">Privacy</Link>
+                  <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer" className="inline-block p-2 underline">Source code (AGPL-3.0)</a>
+                </p>
               </div>
             </>
           )}
