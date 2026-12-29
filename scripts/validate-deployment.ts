@@ -13,12 +13,12 @@ function checkFileExists(filePath: string) {
 }
 
 function validateDockerCompose() {
-    // Rule: No fixed host port mappings in the compose files (for Coolify parity)
+    // Rule: no published port in the file Coolify deploys, only local ones in the other
     const portMappingRegex = /ports:\s*[-\s]*["']?\d+:\d+["']?/;
     for (const file of ['docker-compose.yml', 'docker-compose.app.yml']) {
         const content = fs.readFileSync(path.join(rootDir, file), 'utf8');
         if (portMappingRegex.test(content)) {
-            console.error(`❌ Error: Fixed port mappings found in ${file}. These must be moved to docker-compose.override.yml for Coolify compatibility.`);
+            console.error(`❌ Error: Fixed port mappings found in ${file}. These must be moved to docker-compose.override.yml, or bound to 127.0.0.1 in docker-compose.app.yml.`);
             process.exit(1);
         }
     }
@@ -75,14 +75,6 @@ function validateServiceWorker() {
 console.log('🚀 Starting Deployment & Infrastructure Validation...');
 checkFileExists('docker-compose.yml');
 checkFileExists('docker-compose.app.yml');
-
-// Skip override check in CI environment (it's git-ignored as expected)
-const isCI = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true';
-if (!isCI) {
-    checkFileExists('docker-compose.override.yml');
-} else {
-    console.log('ℹ️ Skipping docker-compose.override.yml check in CI (git-ignored by design)');
-}
 
 validateDockerCompose();
 validateGitIgnore();

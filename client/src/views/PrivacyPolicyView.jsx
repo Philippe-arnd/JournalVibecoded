@@ -1,64 +1,145 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Shield } from 'lucide-react';
+import { analyticsConfigured } from '../openlens';
+import { SOURCE_URL, isHostedByMaintainer } from '../source';
 
-export default function PrivacyPolicyView() {
+function Section({ title, children }) {
+  return (
+    <section className="mt-10 space-y-4">
+      <h2 className="text-xl font-bold text-journal-900">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+const List = ({ children }) => <ul className="list-disc pl-5 space-y-2">{children}</ul>;
+const Strong = ({ children }) => <strong className="font-semibold text-journal-900">{children}</strong>;
+const External = ({ href, children }) => (
+  <a href={href} target="_blank" rel="noopener noreferrer" className="underline text-journal-900">{children}</a>
+);
+
+// What the app really does, in plain words. Keep it in step with openlens.js (browser and server),
+// auth.ts, entryCrypto.ts, transcribe.ts and the backup schedule.
+export default function PrivacyPolicyView({ hostname = window.location.hostname, analytics = analyticsConfigured }) {
+  // Facts about hosting and commitments hold for the maintainer's own instance only.
+  const hosted = isHostedByMaintainer(hostname);
   return (
     <div className="min-h-screen bg-journal-50 text-journal-900 font-sans p-6 md:p-12">
       <div className="max-w-3xl mx-auto bg-white p-8 md:p-16 rounded-2xl shadow-sm border border-journal-200">
         <Link to="/" className="inline-flex items-center gap-2 text-journal-500 hover:text-journal-900 mb-8 transition-colors">
           <ArrowLeft size={16} /> Back to Home
         </Link>
-        
+
         <div className="flex items-center gap-3 mb-8">
-            <Shield size={32} className="text-journal-accent" />
-            <h1 className="text-3xl md:text-4xl font-serif font-bold text-journal-900">Privacy Policy</h1>
+          <Shield size={32} className="text-journal-accent" />
+          <h1 className="text-3xl md:text-4xl font-serif font-bold text-journal-900">Privacy Policy</h1>
         </div>
-        
-        <div className="prose prose-journal max-w-none text-journal-800/80">
-            <p className="text-lg leading-relaxed mb-6">
-                Your privacy is our top priority. This document outlines how Journal App collects, uses, and protects your data.
-            </p>
 
-            <h2 className="text-xl font-bold text-journal-900 mt-8 mb-4">1. Data Collection</h2>
-            <p className="mb-4">
-                We only collect the data necessary to provide you with the journaling service. This includes:
-            </p>
-            <ul className="list-disc pl-5 mb-6 space-y-2">
-                <li>Account information (email address)</li>
-                <li>Journal entries (text content)</li>
-                <li>Voice recordings you choose to attach to an entry</li>
-                <li>Usage statistics (feature usage, errors, performance), never the content of your entries</li>
-            </ul>
+        <div className="text-journal-800 leading-relaxed">
+          <List>
+            <li>Your journal is yours: take it with you at any time, recordings included.</li>
+            <li>It is never sent to an AI provider, never used for advertising, and never sold.</li>
+            <li>Usage statistics are anonymous, for everyone.</li>
+          </List>
 
-            <h2 className="text-xl font-bold text-journal-900 mt-8 mb-4">2. Data Usage</h2>
-            <p className="mb-4">
-                We use your data strictly to:
-            </p>
-            <ul className="list-disc pl-5 mb-6 space-y-2">
-                <li>Store and retrieve your journal entries across devices.</li>
-                <li>Transcribe your voice notes. Transcription runs on our own server: your recordings are never sent to a third-party speech or AI service.</li>
-                <li>Improve application performance and reliability.</li>
-            </ul>
+          <Section title="What is stored">
+            <List>
+              <li><Strong>Your account:</Strong> your email address, a name made from it, and your password in hashed form.</li>
+              <li><Strong>Your sign-ins:</Strong> for each open session, its dates, IP address and browser name.</li>
+              <li><Strong>Your journal:</Strong> the text of your entries, their dates, and the voice recordings you make.</li>
+              <li>
+                <Strong>In your browser:</Strong> the sign-in cookies, your transcription language, the app&apos;s own
+                files, and an encrypted copy of your timeline so that it opens at once. That copy is erased when you
+                sign out. Nothing for tracking.
+              </li>
+            </List>
+          </Section>
 
-            <h2 className="text-xl font-bold text-journal-900 mt-8 mb-4">3. Data Security</h2>
-            <p className="mb-4">
-                All data is encrypted in transit (HTTPS). Entry text and voice recordings are encrypted at rest on the server (AES-256-GCM) with a key that never reaches the browser. The service is self-hosted; usage analytics are self-hosted too and never include what you write. We do not sell your personal data to third parties.
-            </p>
+          <Section title="Who can read your journal">
+            <List>
+              <li>Entries and recordings are encrypted in the database and its backups. This protects them if a copy is stolen.</li>
+              <li>
+                The server holds the key and uses it to run the app. Whoever hosts an instance could therefore
+                technically read them: this is <Strong>not</Strong> end-to-end encryption.
+              </li>
+              <li>
+                {hosted
+                  ? 'On this instance, the maintainer commits not to use the key to read anyone’s content. No admin page, script or log shows it.'
+                  : 'The app has no admin page, script or log that shows them. Any further commitment is up to the person who hosts this instance.'}
+              </li>
+              <li>
+                Voice notes are transcribed by a speech-to-text engine that runs on
+                {hosted ? ' our own server' : ' a server chosen by the person who hosts this instance'}. The app
+                sends them to no speech or AI company.
+              </li>
+            </List>
+          </Section>
 
-            <h2 className="text-xl font-bold text-journal-900 mt-8 mb-4">4. Your Rights</h2>
-            <p className="mb-6">
-                You have the right to request a copy of your data or request deletion of your account and all associated data at any time.
-            </p>
+          <Section title="Usage statistics">
+            {analytics ? (
+              <>
+                <p>
+                  To see which features are useful and what breaks, the app sends events such as “entry saved”, pages
+                  opened, errors and loading times to OpenLens, an open-source tool{hosted && ' that the maintainer hosts'}.
+                </p>
+                <List>
+                  <li>No account id, email, name, journal text or recording.</li>
+                  <li>No cookie, nothing kept in your browser, no screen recording.</li>
+                  <li>
+                    Your IP address and browser are used on arrival to find the country, the type of device, and an
+                    identifier that changes every day. The address is then dropped, so visits cannot be linked from one
+                    day to the next.
+                  </li>
+                  <li>Events are kept 400 days. Totals, where no one appears, are kept longer.</li>
+                  <li>
+                    <Strong>To object:</Strong> turn on “Do Not Track” or “Global Privacy Control” in your browser.
+                    Nothing is sent then.
+                  </li>
+                </List>
+              </>
+            ) : (
+              <p>This instance collects none.</p>
+            )}
+          </Section>
 
-             <h2 className="text-xl font-bold text-journal-900 mt-8 mb-4">5. Contact Us</h2>
-             <p>
-                If you have any questions about this policy, please contact us via our GitHub repository.
-             </p>
+          <Section title="How long, and where">
+            {hosted ? (
+              <List>
+                <li>Your account and journal are kept until you delete them.</li>
+                <li>
+                  The database is copied every night. The last 14 copies stay on the server. Each one is also sent to
+                  object storage at Scaleway, where copies have no automatic end date for now: deleted data can remain in them.
+                </li>
+                <li>Emails (confirmation, password reset) go through an email provider.</li>
+              </List>
+            ) : (
+              <p>This depends on the person who hosts this instance: ask them about backups, location and email.</p>
+            )}
+          </Section>
+
+          <Section title="Your choices">
+            <List>
+              <li>
+                <Strong>Take your data:</Strong> Settings, Your data, Export my journal. You get a ZIP file you can read
+                without the app, and import here or on another server. It is not encrypted: keep it somewhere safe.
+              </li>
+              <li><Strong>Check for yourself:</Strong> the <External href={SOURCE_URL}>source code</External> is public.</li>
+              <li>
+                <Strong>Delete your account:</Strong> Settings, Your data, Delete my account. Everything goes at once,
+                except the copies in backups described above.
+              </li>
+              <li>
+                <Strong>Ask a question:</Strong>{' '}
+                {hosted
+                  ? <>open an <External href={`${SOURCE_URL}/issues`}>issue</External>. It is public: leave out personal details.</>
+                  : 'contact the person who hosts this instance.'}
+              </li>
+            </List>
+          </Section>
         </div>
-        
+
         <div className="mt-12 pt-8 border-t border-journal-100 text-sm text-journal-500">
-            Last Updated: December 2026
+          Last Updated: December 2026
         </div>
       </div>
     </div>

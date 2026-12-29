@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Eye, EyeOff, Check, X } from 'lucide-react';
 
 // Password strength calculation
@@ -40,13 +40,14 @@ export default function PasswordInput({
   required = true,
   autoComplete = 'password',
 }) {
+  const id = useId();
   const [showPassword, setShowPassword] = useState(false);
   const strength = calculatePasswordStrength(value);
 
   return (
     <div className="space-y-3">
       {/* Label */}
-      <label className="text-sm font-medium text-journal-800 ml-1">
+      <label htmlFor={id} className="text-sm font-medium text-journal-800 ml-1">
         {label}
         {required && <span className="text-red-500 ml-1">*</span>}
       </label>
@@ -54,6 +55,7 @@ export default function PasswordInput({
       {/* Input Field with Toggle */}
       <div className="relative">
         <input
+          id={id}
           type={showPassword ? 'text' : 'password'}
           required={required}
           value={value}

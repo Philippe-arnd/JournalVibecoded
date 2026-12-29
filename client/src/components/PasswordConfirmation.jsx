@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Check, X } from 'lucide-react';
 import PasswordInput from './PasswordInput';
 
@@ -8,6 +9,7 @@ export default function PasswordConfirmation({
   onConfirmPasswordChange,
   showStrength = true,
 }) {
+  const id = useId();
   const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
   const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
@@ -25,13 +27,14 @@ export default function PasswordConfirmation({
 
       {/* Confirmation Input */}
       <div className="space-y-3">
-        <label className="text-sm font-medium text-journal-800 ml-1">
+        <label htmlFor={id} className="text-sm font-medium text-journal-800 ml-1">
           Confirm Password
           <span className="text-red-500 ml-1">*</span>
         </label>
 
         <div className="relative">
           <input
+            id={id}
             type="password"
             required
             value={confirmPassword}

@@ -228,6 +228,7 @@ function AuthenticatedHome({ entries, refreshData, loading }) {
         onStartNew={handleStartNew}
         onEdit={handleEditEntry}
         onDelete={handleDeleteEntry}
+        onImported={() => refreshData(true, { fresh: true })}
       />
     </div>
   );

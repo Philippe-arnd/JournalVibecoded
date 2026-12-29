@@ -183,6 +183,13 @@ export function packAudio(mime: string, bytes: Buffer): Buffer {
     return Buffer.concat([Buffer.from([mimeBytes.length]), mimeBytes, bytes]);
 }
 
+/** Packed plaintext -> MIME type and raw audio bytes. */
+export function unpackAudio(packed: Buffer): { mime: string; bytes: Buffer } {
+    const end = 1 + packed[0];
+    if (packed.length < end) throw new Error("Audio is cut short");
+    return { mime: packed.toString("utf8", 1, end), bytes: packed.subarray(end) };
+}
+
 /** A base64 data URL -> packed plaintext. */
 export function dataUrlToPacked(dataUrl: string): Buffer {
     const match = /^data:([^;,]*)(?:;[^,;]*)*;base64,(.*)$/s.exec(dataUrl);

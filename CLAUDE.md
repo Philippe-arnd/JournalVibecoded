@@ -15,9 +15,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ├── client/              # React 19 frontend (Vite + Tailwind)
 ├── server/              # Node.js backend (Express + Better Auth + Drizzle ORM)
 ├── scripts/             # Infrastructure validation (Deployment scripts)
-├── docs/                # Incident notes, progress log, archived B-MAD planning docs
+├── docs/                # Self-hosting guide, archive format, incident notes, archived B-MAD planning docs
 ├── docker-compose.yml   # Infrastructure: whisper (Coolify compose app)
-├── docker-compose.app.yml # Postgres + API + client for local runs and CI (Coolify resources in prod)
+├── docker-compose.app.yml # Postgres + API + client: self-hosting, local runs and CI (Coolify resources in prod)
 └── package.json         # Root workspace configuration
 ```
 
@@ -51,38 +51,23 @@ npm test                     # Run Vitest test suite
 npm run db:migrate           # Apply the versioned migrations (server/drizzle), as the container does at boot
 npm run db:rls               # Apply Row-Level Security policies to database
 npm run db:generate          # After editing schema.ts: write the next migration in server/drizzle (commit it)
-npm run seed:user            # Create test user in database
+npm run user -- create <email>  # Create an account without email, prints its password (or reset-password)
+npm run db:check-backup      # Check a restored backup (run by scripts/check-backup.sh)
 npm run test:rls             # Test RLS policies
 ```
 
 ### Docker
 ```bash
-docker-compose up -d --build     # Start full stack (COMPOSE_FILE in .env adds docker-compose.app.yml)
-docker-compose down              # Stop all services
-docker-compose logs -f           # View logs from all services
+sh scripts/setup.sh              # Write .env with fresh secrets (never overwrites one)
+docker compose up -d --build     # The whole app on http://localhost:8080 (docker-compose.app.yml)
+docker compose down              # Stop all services
+bash scripts/self-host-check.sh  # What CI runs: docs/self-hosting.md on a clean clone
+sh scripts/check-backup.sh <f>   # Restore a dump into a throwaway database and check it
 ```
 
 ## Setup Instructions
 
-1. **Install dependencies**: `npm install` (installs client, server, and root deps)
-
-2. **Configure environment variables**: create `.env` in the root directory, starting from `.env.example` (`cp .env.example .env`); it lists every variable, including
-   `ENTRY_ENCRYPTION_KEY` (`openssl rand -base64 32`) and `COMPOSE_FILE`.
-
-3. **Start Docker environment**: `docker-compose up -d --build`
-   - PostgreSQL runs on localhost:5432
-   - Server runs on localhost:3000
-   - Client dev server runs on localhost:5173
-
-4. **Apply database migrations and RLS**:
-   ```bash
-   npm run --prefix server db:migrate
-   npm run --prefix server db:rls
-   ```
-
-5. **Seed test data** (optional): `npm run --prefix server seed:user`
-
-6. **Access the app**: Visit http://localhost:5173
+Hot-reload development: [CONTRIBUTING.md](CONTRIBUTING.md). Running the app: [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Architecture
 
@@ -106,7 +91,6 @@ docker-compose logs -f           # View logs from all services
 - **Express middleware** for CORS, error handling, and auth verification
 
 **Database Design**
-- **user_profiles** - User metadata (streaks, entry count, onboarding status)
 - **entries** - Journal entries with 4 text sections + metadata
   - Unique constraint on `(user_id, entry_date)` - one entry per day max
   - Auto-saves use upsert pattern via `saveEntry()` service
@@ -115,16 +99,18 @@ docker-compose logs -f           # View logs from all services
 ### Database Schema
 
 **Key Tables:**
-- `user_profiles` - User metadata and tracking
 - `entries` - Journal entries with 4 sections (professional_recap, personal_recap, learning_reflections, gratitude)
-- `sessions` - Better Auth session management
-- `accounts` - Better Auth account linking
+- `entry_audio` - Voice notes, one row per (user, day, section)
+- `milestones` - Not used by the app today, but exported and imported
+- `user`, `session`, `account`, `verification` - Better Auth
+
+**Account deletion** (`account/deleteAccountData.ts`, better-auth's `/delete-user`, password always required): one transaction over every table of `schema.ts` with a `userId` column. A user-owned table must therefore have one; `account.test.ts` fails when a table referencing `user` keeps rows. An access token must never be able to call it.
 
 **Critical Fields on entries:**
 - `entry_date` (DATE) - ISO format `YYYY-MM-DD`, defaults to TODAY()
 - `completed` (BOOLEAN) - True when all 4 sections filled
 - `created_at`, `updated_at` (TIMESTAMP) - Auto-managed by database
-- `user_id` (UUID) - Foreign key, enforced by RLS
+- `user_id` (TEXT) - Foreign key to `user`, enforced by RLS
 
 ### Client Services Layer
 
@@ -162,6 +148,12 @@ docker-compose logs -f           # View logs from all services
 - `GET /api/entries/:id` - Get specific entry
 - `POST /api/entries` - Create or update entry (upsert)
 - `DELETE /api/entries/:id` - Delete entry
+
+**Archive** (RLS-protected, see *Export and import*)
+- `GET /api/archive/export` - The whole journal as a streamed ZIP
+- `GET /api/archive/days` - Dates that already hold something
+- `PUT /api/archive/days/:date` - Import one day, whole or not at all
+- `POST /api/archive/milestones` - Import milestones
 
 **Transcription** (auth-protected)
 - `POST /api/transcribe` - Raw audio body (`audio/*`), returns `{ text }`
@@ -254,6 +246,27 @@ outside the server.
   `[migrate-encryption] done {...}`. Values it cannot read are left untouched and counted
   in `failures`. Database reads accept every legacy format, so nothing depends on it having run.
 
+### Export and import
+
+`server/src/archive/`, `server/src/routes/archive.ts`, `client/src/services/archiveService.js`,
+`client/src/utils/zip.js`. Format: `docs/journal-archive.md` and its JSON Schema (checked by a test).
+
+- The ZIP is written by our own small writer (no dependency) and streamed: one recording in memory
+  at a time. `journal.json` and the list of files come last, so an export cut by a deploy is
+  refused by the browser and by every ZIP tool. Values that cannot be decrypted are listed in
+  `unreadable`: use `toPlaintext` there, never `openText`, which returns the ciphertext.
+- The import runs in the browser: it checks the whole archive (sizes, checksums, every value), then
+  sends one day per request. A day is one transaction, and a day that already holds anything is
+  skipped, so an import cut short is finished by importing the same file again.
+- `updatedAt` is set to the time of the import: devices only fetch what changed since their last
+  sync. `createdAt` is kept.
+- An archive can come from someone else: the server checks each value again, and entry HTML is
+  sanitized wherever it is shown, the editor included.
+- Whatever can be exported must be importable: when a limit changes on one side (recording size,
+  `MAX_DAY_BYTES`), change the other.
+- A new field or table with user content goes into the archive, its schema and the round-trip test
+  (`archive.test.ts`). Older archives must stay readable: see the rule in `archive/format.ts`.
+
 ## Development Guidelines
 
 ### Creating Features
@@ -336,14 +349,15 @@ npm run --prefix server test:rls  # Test Row-Level Security policies
 ```
 
 **Infrastructure Validation** (`scripts/validate-deployment.ts`):
-- Verifies the compose files have no fixed host ports and `docker-compose.yml` holds no app service
-- Checks that `docker-compose.override.yml` exists and is git-ignored
+- Verifies the compose files open no port to other machines and `docker-compose.yml` holds no app service
+- Checks that `docker-compose.override.yml` is git-ignored
 - Validates Service Worker correctly bypasses `/api` routes
 - Ensures `.env.example` keys are consistent
 
 **Server Testing** (Vitest + Supertest):
 - Scope: Route protection (401 Unauthorized), health checks, API integrity
-- Location: `server/src/__tests__/`
+- Location: `server/src/__tests__/`; `helpers/instance.ts` starts the whole app on an in-memory
+  Postgres (PGlite) with its own encryption key. RLS needs a real Postgres (`test:rls`, in CI)
 - Framework: Vitest + Supertest for HTTP testing
 
 **Client Testing** (Vitest + Testing Library, jsdom):
@@ -487,7 +501,7 @@ VITE_API_URL=http://localhost:3000/api
 - **Database**: Drizzle ORM with PostgreSQL driver
 - **Auth**: Better Auth (self-hosted, not Supabase in current version)
 - **Encryption**: server-side AES-256-GCM at rest (see *Encryption at rest*)
-- **Email**: Resend for verification and password resets
+- **Email**: SMTP when `SMTP_HOST` is set, else the Resend API (production). With neither, sign-up is refused and accounts are made with `src/scripts/user.ts`
 
 ## Deployment
 
@@ -611,9 +625,10 @@ The client reports usage to OpenLens (`client/src/openlens.js`, https://openlens
 - Releases: `.github/workflows/openlens-release.yml` records each push to main in OpenLens (release = first 7 chars of the commit, as the SDKs send it). Do not remove it. After each deploy, read `release_report` through the OpenLens MCP server; when the verdict is `regressed`, read its evidence, fix the cause or roll back, say so in the change that follows, and do not ship further features on top of it.
 - Flags: remove those the MCP tool `stale_flags` reports in `ready_to_remove`, both in OpenLens (`openlens-cli flags delete <key>`) and the `isEnabled` branch in the code (keep the path users now get when it is on for everyone, drop it when off).
 - `openlens-cli verify` lists the release layers that are active; keep them all active.
-- Never send names, emails or content to OpenLens: ids, roles, plans and event names only.
+- Statistics are anonymous for everyone (#352): `cookieless`, no replay, no `identify`, no user id from the server (`openlens-anonymous.test.ts`). Never send ids, names, emails or content. `PrivacyPolicyView.jsx` says what is collected: change both together.
+- No admin page, script or log may show a user's content: counts only. The privacy page promises it.
 - Build-time config: `VITE_OPENLENS_HOST` and `VITE_OPENLENS_KEY` (a public capture key). Without them the SDK is not loaded.
-- The browser SDK is initialised by `client/src/openlens.js` itself (no `data-key`), to pass `traceOrigins` = the `VITE_API_URL` origin: API calls then carry `x-openlens-session`, allowed in the server's CORS.
+- The browser SDK is initialised by `client/src/openlens.js` itself (no `data-key`), so that its `traceparent` wrapper covers calls to the `VITE_API_URL` origin. The CORS still allows `x-openlens-session`, which older bundles send.
 - Source maps: Vite builds them `hidden` (no `sourceMappingURL`); `client/Dockerfile` moves them to `/openlens-sourcemaps` (never served by nginx) with `RELEASE` and `HOST`, and `client/openlens-sourcemaps.sh` (nginx `/docker-entrypoint.d/`) uploads them at container start when `OPENLENS_SOURCEMAP_TOKEN` (OpenLens API token, write scope) is set in Coolify. Never serve the maps.
 - Server side (`server/src/openlens.ts`, SDK `@openlens-obs/node` from npm, an ES module loaded through `require(esm)`): route stats, runtime health, outgoing calls per host (Resend, Whisper) and server errors. `OPENLENS_HOST` / `OPENLENS_KEY` at runtime, defaulting to the `VITE_` values; off under tests. A route that catches its own error and answers 5xx must call `lensCapture(error, req)`. Release = first 7 chars of `SOURCE_COMMIT`, as in the browser. To update the SDK, bump `@openlens-obs/node` (Renovate does it).
 
@@ -621,10 +636,19 @@ The client reports usage to OpenLens (`client/src/openlens.js`, https://openlens
 
 Coolify backs up **journal-postgres-19** itself (Backups tab of the resource): database `journal`,
 every night at 03:23 UTC, `pg_dump` custom format, last 14 kept on the server and a copy in the
-Scaleway bucket (S3 storage `Backup_Scaleway`, 30 days). Check the executions there; a healthy
+Scaleway bucket (S3 storage `Backup_Scaleway`; Coolify shows no retention limit for it). Check the executions there; a healthy
 dump is a few MB (4.8 MB on 2026-12-19, 86 entries with audio).
 
 Dump as `postgres`: `app_user` is subject to RLS, so a dump made with it is empty.
+
+**Check that a backup restores**, monthly and before a Postgres major: download the dump from Scaleway to a machine
+with Docker and this repository, then `sh scripts/check-backup.sh <file>`, typing `ENTRY_ENCRYPTION_KEY` from the copy
+kept outside the server (and `LEGACY_ENCRYPTION_KEY=... ` in front while it reports old formats). Never in GitHub
+Actions: the repository is public, CI only runs it on fake data. Real restores done:
+
+| Date | Source | Duration | Result |
+|------|--------|----------|--------|
+| none yet | | | |
 
 Restore: create the `app_user` role first (the dumps carry grants to it), then
 `pg_restore -U postgres -d journal --clean --if-exists <file>.dmp` into the resource (Coolify's
@@ -672,6 +696,5 @@ applied. Hence the versioned migrations (`src/scripts/migrate.ts`, since 2026-12
 - **Production is automatic**: Merging to main automatically deploys; always test thoroughly before pushing
 - **Never modify docker-compose.yml port mappings**: Port mappings break Coolify routing. Use `docker-compose.override.yml` for local development only
 - **Origin consistency matters**: Use `http://localhost:5173` to avoid Better Auth cookie/origin issues
-- **Seeding is automatic**: The `seed:user` script runs on container start, recreating the test user for consistent credentials
 - **Renovate runs npm `<12`** (`constraints` in `renovate.json`): npm 12 refuses registry tarballs with `bundleDependencies` (`@tailwindcss/oxide-wasm32-wasi`) in `--package-lock-only`, so Tailwind lockfile updates fail with `EALLOWREMOTE` (npm/cli#9800). Remove it once npm/cli#9819 ships; never use `allow-remote=all`.
 - **`.trivyignore` is empty on purpose** (2026-12-19): add an entry only for a finding checked to be unexploitable, with the reason.

@@ -28,6 +28,9 @@ COPY --from=builder /app/src ./src
 COPY --from=builder /app/drizzle ./drizzle
 COPY --from=builder /app/drizzle.config.ts ./drizzle.config.ts
 
+# Nothing is written to disk at runtime (tsx caches in /tmp).
+USER node
+
 EXPOSE 3000
 # Run migrations, backfill account.issuer (better-auth 1.7 sign-in requirement,
 # see src/scripts/backfill-account-issuer.ts), apply RLS, move stored content to server-side

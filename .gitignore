@@ -47,7 +47,6 @@ _bmad/
 .gemini/
 
 # Docker
-.dockerignore
 docker-compose.override.yml
 
 # Misc

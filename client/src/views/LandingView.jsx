@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, Sparkles, Feather, Lock, Layout, Code2, Calendar, ChevronDown, Mic, Smartphone, Lightbulb, ShieldCheck, Flame, Settings, List, Plus, Play } from 'lucide-react';
 import Logo from '../components/Logo';
+import { SOURCE_URL, isHostedByMaintainer } from '../source';
 
 // Animation Variants
 const fadeInUp = {
@@ -150,12 +151,12 @@ export default function LandingView() {
             <FeatureCard 
               icon={<Mic className="text-purple-500" />}
               title="Speak Instead of Typing"
-              desc="Dictate each section. The text appears while you talk, and the recording stays with your entry so you can listen to it again."
+              desc="Dictate each section. The text appears a few seconds after you stop, and the recording stays with your entry so you can listen to it again."
             />
             <FeatureCard 
               icon={<Lock className="text-teal-600" />}
               title="Encrypted at Rest"
-              desc="Entries and recordings are encrypted on the server with AES-256-GCM. Transcription runs on our own server, never a third-party AI."
+              desc="Entries and recordings are encrypted in the database and its backups. The server holds the key to run the app, so this is not end-to-end encryption."
             />
             <FeatureCard 
               icon={<Calendar className="text-orange-500" />}
@@ -249,7 +250,9 @@ export default function LandingView() {
            <div className="grid sm:grid-cols-2 gap-6 text-left">
               <PrivacyPoint title="Self-hosted" desc="The app, the database, and the speech-to-text engine all run on our own server." />
               <PrivacyPoint title="No AI training, no resale" desc="Your entries and recordings are never sent to an AI provider and never sold." />
-              <PrivacyPoint title="Encrypted where it's stored" desc="Text and audio are encrypted at rest; backups stay encrypted too." />
+              <PrivacyPoint title="Encrypted where it's stored" desc={`A stolen copy of the database or of a backup cannot be read.${isHostedByMaintainer() ? ' The maintainer commits never to use the key to read your journal.' : ''}`} />
+              <PrivacyPoint title="Anonymous statistics" desc="No cookie, no screen recording, no account id. They tell which features are useful, never who uses them." />
+              <PrivacyPoint title="Yours to take away" desc="Export your whole journal, recordings included, as files you can open without the app. Import them here or on another server. Delete your account whenever you like." />
               <PrivacyPoint title="Open source" desc="Every line of the app is on GitHub, so you can check all of the above." />
            </div>
         </div>
@@ -294,7 +297,7 @@ export default function LandingView() {
                &copy; {new Date().getFullYear()} Journal App. Built with Vibe Coding.
              </p>
              <a 
-                href="https://github.com/Philippe-arnd/JournalVibecoded" 
+                href={SOURCE_URL}
                 target="_blank" 
                 rel="noopener noreferrer"
                 className="text-journal-800/60 hover:text-journal-900 transition-colors"
@@ -307,7 +310,7 @@ export default function LandingView() {
           <div className="flex gap-6 text-sm font-medium text-journal-800/80">
             <Link to="/privacy" className="hover:text-journal-900">Privacy</Link>
             <Link to="/terms" className="hover:text-journal-900">Terms</Link>
-            <a href="https://github.com/Philippe-arnd/JournalVibecoded/issues" target="_blank" rel="noopener noreferrer" className="hover:text-journal-900">Contact</a>
+            <a href={`${SOURCE_URL}/issues`} target="_blank" rel="noopener noreferrer" className="hover:text-journal-900">Contact</a>
           </div>
         </div>
       </footer>

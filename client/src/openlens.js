@@ -1,16 +1,21 @@
-// OpenLens product analytics (https://openlens.philapps.com): which features
-// are used, by whom, and what makes users come back. Wired per OpenLens's
-// docs/agents/wire.md.
+// OpenLens usage analytics (https://openlens.philapps.com): which features are
+// used, errors and speed. Anonymous for everyone (#352), as the privacy page
+// (views/PrivacyPolicyView.jsx) says; change both together:
+// - cookieless: nothing is stored on the device, and visitors get an id that
+//   changes every day, made by the OpenLens server;
+// - no session recording;
+// - no identify(): no account id, email or name is ever sent.
 // Config is baked in at build time (see Dockerfile): VITE_OPENLENS_HOST and
-// VITE_OPENLENS_KEY (a public, write-only capture key). Without them this is a
-// no-op (dev, tests, forks).
-// Privacy: the whole app is under data-openlens-mask (index.html), because
-// Journal renders DECRYPTED entries: replays show no text, clicks send no text.
+// VITE_OPENLENS_KEY (a public, write-only capture key). Without them nothing is
+// loaded or sent (dev, tests, other people's instances).
+// The whole app is under data-openlens-mask (index.html): clicks send no text.
 // Input values are never captured by the SDK.
 /* global __APP_RELEASE__ */
 const env = import.meta.env
 const host = (env.VITE_OPENLENS_HOST || '').replace(/\/$/, '')
 const key = env.VITE_OPENLENS_KEY
+/** Whether this build sends usage statistics at all. */
+export const analyticsConfigured = Boolean(host && key)
 let pending = []
 
 // OpenLens 0.15 tells whether a failed API call ever reached the server
@@ -46,9 +51,7 @@ function addTraceparent(origins) {
   }
 }
 
-// The API lives on another origin (VITE_API_URL): listing it lets the SDK add
-// the x-openlens-session header to API calls, so a server error links to the
-// session and its replay. The server's CORS allows that header.
+// The API lives on another origin (VITE_API_URL).
 function apiOrigins() {
   try {
     return env.VITE_API_URL ? [new URL(env.VITE_API_URL, window.location.origin).origin] : []
@@ -57,15 +60,30 @@ function apiOrigins() {
   }
 }
 
+// Before #352 the SDK kept a random id, the account id and unsent events in the
+// browser. In cookieless mode it no longer reads them, nor removes them.
+function forgetOldState() {
+  for (const name of ['localStorage', 'sessionStorage']) {
+    try {
+      const storage = window[name]
+      Object.keys(storage).filter((k) => k.startsWith('openlens_')).forEach((k) => storage.removeItem(k))
+    } catch {
+      // storage unavailable: nothing was kept there either
+    }
+  }
+}
+
 export function initOpenLens() {
+  forgetOldState()
   if (!host || !key || document.getElementById('openlens-sdk')) return
   const s = document.createElement('script')
   s.id = 'openlens-sdk'
   s.src = `${host}/c.js`
   s.async = true
-  // No data-key: c.js then waits for this init, which adds traceOrigins.
+  // No data-key: c.js then waits for this init, so the traceparent wrapper below
+  // goes on top of the SDK's own fetch wrapper.
   s.onload = () => {
-    window.openlens.init({ host, key, release: __APP_RELEASE__, traceOrigins: apiOrigins() })
+    window.openlens.init({ host, key, release: __APP_RELEASE__, cookieless: true, replay: false })
     addTraceparent([window.location.origin, ...apiOrigins()])
     const calls = pending
     pending = []
@@ -80,9 +98,4 @@ function withLens(f) {
   else pending.push(f)
 }
 
-// Journal has no user roles: every account is a plain user, so the role is a
-// constant. If roles are ever added, send the real field here and map it in
-// openlens.features.yaml.
-export const lensIdentify = (user) => user && withLens((o) => o.identify(user.id, { role: 'user', created_at: user.createdAt }))
-export const lensReset = () => withLens((o) => o.reset())
 export const lensTrack = (event, props) => withLens((o) => o.track(event, props))

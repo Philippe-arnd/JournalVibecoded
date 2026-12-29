@@ -56,6 +56,22 @@ jobs:
       pull-requests: write
       security-events: write
 
+  self-host:
+    name: 🏠 Self-hosting from a clean clone
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.13.1'
+      - run: npm ci
+      - run: bash scripts/self-host-check.sh
+      - if: failure()
+        run: docker compose ps -a; docker compose logs --tail=100
+
   docker-validation:
     name: 🐳 Docker Validation
     uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-docker-validation.yml@v1
@@ -63,15 +79,13 @@ jobs:
       use-compose: true
       compose-env-content: |
         COMPOSE_FILE=docker-compose.yml:docker-compose.app.yml
-        DATABASE_URL=postgresql://app_user:app_password@db:5432/journal
-        DATABASE_ADMIN_URL=postgresql://postgres:password@db:5432/journal
+        POSTGRES_PASSWORD=password
+        POSTGRES_APP_PASSWORD=app_password
         BETTER_AUTH_SECRET=test-secret-key-docker-ci-minimum-32-characters
         BETTER_AUTH_URL=http://localhost:3000
         CLIENT_URL=http://localhost:5173
         RESEND_API_KEY=re_test_key
         EMAIL_FROM=noreply@example.com
-        TEST_USER_EMAIL=test@example.com
-        TEST_USER_PWD=test-password-for-ci
         VITE_API_URL=http://localhost:3000/api
         VITE_ENCRYPTION_KEY=test-secret-key-vite-encryption-32c
         ENTRY_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=

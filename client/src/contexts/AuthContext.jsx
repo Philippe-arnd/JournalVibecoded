@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { authClient } from '../lib/auth';
-import { lensIdentify, lensReset } from '../openlens';
+import { lensTrack } from '../openlens';
 import { clearTimelineCache } from '../utils/entryCache';
 
 const AuthContext = createContext({});
@@ -20,14 +20,6 @@ export const AuthProvider = ({ children }) => {
     }
   }, [isPending, hasInitialized]);
 
-  useEffect(() => {
-    if (user) {
-      lensIdentify(user);
-    } else if (!isPending) {
-      lensReset();
-    }
-  }, [user, isPending]);
-
   const value = {
     signUp: async (data) => {
         return authClient.signUp.email({
@@ -37,15 +29,23 @@ export const AuthProvider = ({ children }) => {
         });
     },
     signIn: async (data) => {
-        return authClient.signIn.email({
+        const result = await authClient.signIn.email({
             email: data.email,
             password: data.password
         });
+        if (!result.error) lensTrack('signed_in');
+        return result;
     },
     // The local timeline cache goes with the session (utils/entryCache.js).
     signOut: async () => {
       await clearTimelineCache();
       return authClient.signOut();
+    },
+    // The account and all its data, for good. The local copy goes too.
+    deleteAccount: async (password) => {
+      const result = await authClient.deleteUser({ password });
+      if (!result.error) await clearTimelineCache();
+      return result;
     },
     resetPassword: async (email) => {
         // better-auth 1.7 renamed this endpoint from /forget-password to

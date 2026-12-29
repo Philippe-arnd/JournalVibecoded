@@ -8,7 +8,7 @@ router.use(requireAuth);
 
 // The whisper container is only reachable on the internal Docker network — it has
 // no auth of its own, so every call must go through this authenticated route.
-const WHISPER_URL = process.env.WHISPER_URL || "http://whisper:9000";
+const WHISPER_URL = process.env.WHISPER_URL ?? "http://whisper:9000"; // empty: no dictation
 const WHISPER_LANGUAGE = process.env.WHISPER_LANGUAGE || "fr";
 
 // Whisper accepts ~99 languages, but the client only offers these. Validating against
@@ -87,6 +87,7 @@ router.post(
     "/",
     raw({ type: ["audio/*", "application/octet-stream"], limit: MAX_AUDIO_BYTES }),
     async (req: any, res) => {
+        if (!WHISPER_URL) return res.status(501).json({ error: "Dictation is not set up on this server" });
         if (isRateLimited(req.session.user.id)) {
             return res.status(429).json({ error: "Too many transcription requests" });
         }

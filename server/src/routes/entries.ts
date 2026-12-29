@@ -3,7 +3,7 @@ import { withRLS } from "../db";
 import { entries, entryAudio } from "../db/schema";
 import { eq, and, desc, gte, getTableColumns, sql } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth";
-import { lensCapture } from "../openlens";
+import { lensCapture, reportable } from "../openlens";
 import { sealText, openText, sealAudio, openAudio, encryptAudio, dataUrlToPacked, legacyAudioToPayload, InvalidAudioError } from "../crypto/entryCrypto";
 import { TEXT_FIELDS, TEXT_COLUMNS, AUDIO_SECTIONS, AUDIO_SECTION_NAMES, isAudioSection, type AudioSection } from "../db/entryFields";
 
@@ -123,7 +123,7 @@ router.get("/", async (req: any, res) => {
         });
         res.json(result);
     } catch (error) {
-        console.error(error);
+        console.error(reportable(error));
         lensCapture(error, req);
         res.status(500).json({ error: "Failed to fetch entries" });
     }
@@ -153,7 +153,7 @@ router.get("/audio/:date/:section", async (req: any, res) => {
         if (!found) return res.status(404).json({ error: "No recording" });
         res.type("application/octet-stream").send(found);
     } catch (error) {
-        console.error(error);
+        console.error(reportable(error));
         lensCapture(error, req);
         res.status(500).json({ error: "Failed to fetch audio" });
     }
@@ -181,7 +181,7 @@ router.put(
             res.json({ success: true });
         } catch (error) {
             if (error instanceof InvalidAudioError) return res.status(400).json({ error: "Unsupported audio format" });
-            console.error(error);
+            console.error(reportable(error));
             lensCapture(error, req);
             res.status(500).json({ error: "Failed to save audio" });
         }
@@ -236,7 +236,7 @@ router.post("/", async (req: any, res) => {
         res.json(result);
     } catch (error) {
         if (error instanceof InvalidAudioError) return res.status(400).json({ error: "Unsupported audio format" });
-        console.error(error);
+        console.error(reportable(error));
         lensCapture(error, req);
         res.status(500).json({ error: "Failed to save entry" });
     }
@@ -262,7 +262,7 @@ router.delete("/:id", async (req: any, res) => {
         });
         res.json({ success: true });
     } catch (error) {
-        console.error(error);
+        console.error(reportable(error));
         lensCapture(error, req);
         res.status(500).json({ error: "Failed to delete entry" });
     }

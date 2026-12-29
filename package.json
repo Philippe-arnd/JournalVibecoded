@@ -1,6 +1,7 @@
 {
   "name": "journal-root",
   "private": true,
+  "license": "AGPL-3.0-only",
   "scripts": {
     "test:server": "cd server && npm test",
     "test:client": "cd client && npm test",

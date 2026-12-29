@@ -10,6 +10,9 @@ ARG VITE_OPENLENS_HOST
 ARG VITE_OPENLENS_KEY
 ENV VITE_OPENLENS_HOST=$VITE_OPENLENS_HOST
 ENV VITE_OPENLENS_KEY=$VITE_OPENLENS_KEY
+# Where this version's source code is, if it is a modified one (AGPL-3.0, client/src/source.js)
+ARG VITE_SOURCE_URL
+ENV VITE_SOURCE_URL=$VITE_SOURCE_URL
 
 COPY package*.json ./
 RUN npm install --legacy-peer-deps
@@ -28,7 +31,7 @@ RUN mkdir -p /sourcemaps \
     && printf '%s' "$VITE_OPENLENS_HOST" > /sourcemaps/HOST
 
 # Production stage
-FROM nginx:alpine
+FROM nginx:1.31.9-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 # Upgrade base packages: Coolify's scan found busybox and zlib fixes the base image lacked.
 RUN apk upgrade --no-cache && apk add --no-cache curl
 COPY --from=builder /app/dist /usr/share/nginx/html

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Journal export: journal.json",
+  "description": "A whole journal exported by the app. Explained in journal-archive.md.",
+  "type": "object",
+  "required": ["format", "version", "exportedAt", "appVersion", "days", "milestones", "unreadable"],
+  "properties": {
+    "format": { "const": "journal-export" },
+    "version": { "const": 1 },
+    "exportedAt": { "$ref": "#/$defs/time" },
+    "appVersion": { "type": "string", "description": "Commit of the app that wrote the archive." },
+    "days": {
+      "type": "array",
+      "description": "One item per calendar day, oldest first. A date appears once.",
+      "items": {
+        "type": "object",
+        "required": ["date", "entry", "recordings"],
+        "properties": {
+          "date": { "$ref": "#/$defs/date" },
+          "entry": {
+            "description": "Null for a day that only has recordings.",
+            "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/entry" }]
+          },
+          "recordings": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/recording" } }
+        }
+      }
+    },
+    "milestones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "achievedAt"],
+        "properties": { "type": { "type": "string" }, "achievedAt": { "$ref": "#/$defs/timeOrNull" } }
+      }
+    },
+    "unreadable": {
+      "type": "array",
+      "description": "What the server could not decrypt. Listed here, null or absent above, never imported.",
+      "items": {
+        "type": "object",
+        "required": ["date", "item"],
+        "properties": {
+          "date": { "$ref": "#/$defs/date" },
+          "item": { "type": "string", "description": "A field of the entry, or \"<section> recording\"." }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "date": {
+      "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "The user's local calendar date."
+    },
+    "time": { "type": "string", "format": "date-time", "description": "UTC." },
+    "timeOrNull": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/time" }] },
+    "html": { "type": ["string", "null"], "description": "HTML as written by the editor. Clean it before showing it." },
+    "section": { "enum": ["professionalRecap", "personalRecap", "learningReflections", "gratitude"] },
+    "entry": {
+      "type": "object",
+      "required": [
+        "completed", "createdAt", "updatedAt", "professionalRecap", "personalRecap",
+        "learningReflections", "gratitude", "aiFeedback", "aiCitedEntries"
+      ],
+      "properties": {
+        "completed": { "type": "boolean" },
+        "createdAt": { "$ref": "#/$defs/timeOrNull" },
+        "updatedAt": { "$ref": "#/$defs/timeOrNull", "description": "For information: an import sets it to the time of the import." },
+        "professionalRecap": { "$ref": "#/$defs/html" },
+        "personalRecap": { "$ref": "#/$defs/html" },
+        "learningReflections": { "$ref": "#/$defs/html" },
+        "gratitude": { "$ref": "#/$defs/html" },
+        "aiFeedback": { "type": ["string", "null"], "description": "Written by early versions of the app only." },
+        "aiCitedEntries": { "type": ["string", "null"], "description": "JSON text. Written by early versions of the app only." }
+      }
+    },
+    "recording": {
+      "type": "object",
+      "required": ["section", "file", "mimeType", "size"],
+      "properties": {
+        "section": { "$ref": "#/$defs/section" },
+        "file": { "type": "string", "description": "Name of the file in the archive." },
+        "mimeType": { "type": "string", "description": "Exactly as recorded. Can be empty: then it is WebM." },
+        "size": { "type": "integer", "minimum": 0, "description": "Bytes." }
+      }
+    }
+  }
+}
