@@ -1,4 +1,4 @@
-import { Plus, ChevronDown, Trash2, Edit2, Calendar as CalendarIcon, List, Settings, LogOut, Lock, X, ChevronLeft, ChevronRight, Sparkles, Loader2, Snowflake, Mic, Play, Square, Download } from 'lucide-react';
+import { Plus, ChevronDown, Trash2, Edit2, Calendar as CalendarIcon, List, Settings, LogOut, Lock, X, ChevronLeft, ChevronRight, Sparkles, Loader2, Snowflake, Mic, Play, Square, Download, Archive } from 'lucide-react';
 import { TRANSCRIPTION_LANGUAGES, getTranscriptionLanguage, setTranscriptionLanguage } from '../utils/transcriptionLanguage';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useEffect, useRef, useState, useMemo } from 'react';
@@ -8,6 +8,7 @@ import DOMPurify from 'dompurify';
 import Logo from '../components/Logo';
 import DailysInsights from './DailysInsights';
 import PasswordInput from '../components/PasswordInput';
+import DataPanel from '../components/DataPanel';
 import PasswordConfirmation from '../components/PasswordConfirmation';
 import { lensTrack } from '../openlens';
 import { useInstallApp } from '../utils/useInstallApp';
@@ -21,7 +22,7 @@ const DETAIL_SECTIONS = [
   ['Gratitude', 'gratitude'],
 ];
 
-export default function HomeView({ onStartNew, entries, onEdit, onDelete }) {
+export default function HomeView({ onStartNew, entries, onEdit, onDelete, onImported }) {
   const { signOut } = useAuth();
   const [viewMode, setViewMode] = useState('timeline');
   const [showSettings, setShowSettings] = useState(false);
@@ -203,6 +204,7 @@ export default function HomeView({ onStartNew, entries, onEdit, onDelete }) {
         {showSettings && (
           <SettingsModal
             onClose={() => setShowSettings(false)}
+            onImported={onImported}
             onSignOut={async () => {
               try {
                 await signOut();
@@ -520,10 +522,11 @@ function TimelineCard({ entry, onEdit, onDelete }) {
   );
 }
 
-function SettingsModal({ onClose, onSignOut }) {
+function SettingsModal({ onClose, onSignOut, onImported }) {
   const { changePassword } = useAuth();
   const { canInstall, install: installApp } = useInstallApp();
   const [showPasswordChange, setShowPasswordChange] = useState(false);
+  const [showData, setShowData] = useState(false);
   const [transcriptionLanguage, setTranscriptionLanguageState] = useState(getTranscriptionLanguage);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -616,20 +619,22 @@ function SettingsModal({ onClose, onSignOut }) {
         initial={{ scale: 0.95, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.95, opacity: 0 }}
-        className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden border border-white/50"
+        className="bg-white rounded-2xl shadow-xl w-full max-w-sm max-h-full flex flex-col overflow-hidden border border-white/50"
         onClick={e => e.stopPropagation()}
       >
         <div className="p-6 border-b border-journal-50 flex justify-between items-center">
           <h2 className="text-lg font-serif font-medium text-journal-900">
-            {showPasswordChange ? 'Change Password' : 'Settings'}
+            {showPasswordChange ? 'Change Password' : showData ? 'Your data' : 'Settings'}
           </h2>
           <button onClick={onClose} className="text-journal-400 hover:text-journal-600">
             <X size={20} strokeWidth={1.5} />
           </button>
         </div>
 
-        <div className="p-6 space-y-6">
-          {showPasswordChange ? (
+        <div className="p-6 space-y-6 overflow-y-auto">
+          {showData ? (
+            <DataPanel onImported={onImported} />
+          ) : showPasswordChange ? (
             // Password Change Form
             <form onSubmit={handlePasswordUpdate} className="space-y-4">
               <PasswordInput
@@ -737,6 +742,19 @@ function SettingsModal({ onClose, onSignOut }) {
                   </button>
                 </div>
               )}
+
+              <div className="pt-6 border-t border-journal-50">
+                <h3 className="text-xs font-bold text-journal-500 uppercase tracking-widest mb-4 flex items-center gap-2">
+                  <Archive size={14} /> Your data
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowData(true)}
+                  className="w-full bg-journal-50 hover:bg-journal-100 text-journal-900 p-3 rounded-lg text-sm font-medium transition-colors"
+                >
+                  Export or import
+                </button>
+              </div>
 
               <div className="pt-6 border-t border-journal-50">
                 <h3 className="text-xs font-bold text-journal-500 uppercase tracking-widest mb-4 flex items-center gap-2">

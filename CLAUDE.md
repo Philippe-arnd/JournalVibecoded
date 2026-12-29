@@ -106,7 +106,6 @@ docker-compose logs -f           # View logs from all services
 - **Express middleware** for CORS, error handling, and auth verification
 
 **Database Design**
-- **user_profiles** - User metadata (streaks, entry count, onboarding status)
 - **entries** - Journal entries with 4 text sections + metadata
   - Unique constraint on `(user_id, entry_date)` - one entry per day max
   - Auto-saves use upsert pattern via `saveEntry()` service
@@ -115,16 +114,16 @@ docker-compose logs -f           # View logs from all services
 ### Database Schema
 
 **Key Tables:**
-- `user_profiles` - User metadata and tracking
 - `entries` - Journal entries with 4 sections (professional_recap, personal_recap, learning_reflections, gratitude)
-- `sessions` - Better Auth session management
-- `accounts` - Better Auth account linking
+- `entry_audio` - Voice notes, one row per (user, day, section)
+- `milestones` - Not used by the app today, but exported and imported
+- `user`, `session`, `account`, `verification` - Better Auth
 
 **Critical Fields on entries:**
 - `entry_date` (DATE) - ISO format `YYYY-MM-DD`, defaults to TODAY()
 - `completed` (BOOLEAN) - True when all 4 sections filled
 - `created_at`, `updated_at` (TIMESTAMP) - Auto-managed by database
-- `user_id` (UUID) - Foreign key, enforced by RLS
+- `user_id` (TEXT) - Foreign key to `user`, enforced by RLS
 
 ### Client Services Layer
 
@@ -162,6 +161,12 @@ docker-compose logs -f           # View logs from all services
 - `GET /api/entries/:id` - Get specific entry
 - `POST /api/entries` - Create or update entry (upsert)
 - `DELETE /api/entries/:id` - Delete entry
+
+**Archive** (RLS-protected, see *Export and import*)
+- `GET /api/archive/export` - The whole journal as a streamed ZIP
+- `GET /api/archive/days` - Dates that already hold something
+- `PUT /api/archive/days/:date` - Import one day, whole or not at all
+- `POST /api/archive/milestones` - Import milestones
 
 **Transcription** (auth-protected)
 - `POST /api/transcribe` - Raw audio body (`audio/*`), returns `{ text }`
@@ -254,6 +259,27 @@ outside the server.
   `[migrate-encryption] done {...}`. Values it cannot read are left untouched and counted
   in `failures`. Database reads accept every legacy format, so nothing depends on it having run.
 
+### Export and import
+
+`server/src/archive/`, `server/src/routes/archive.ts`, `client/src/services/archiveService.js`,
+`client/src/utils/zip.js`. Format: `docs/journal-archive.md` and its JSON Schema (checked by a test).
+
+- The ZIP is written by our own small writer (no dependency) and streamed: one recording in memory
+  at a time. `journal.json` and the list of files come last, so an export cut by a deploy is
+  refused by the browser and by every ZIP tool. Values that cannot be decrypted are listed in
+  `unreadable`: use `toPlaintext` there, never `openText`, which returns the ciphertext.
+- The import runs in the browser: it checks the whole archive (sizes, checksums, every value), then
+  sends one day per request. A day is one transaction, and a day that already holds anything is
+  skipped, so an import cut short is finished by importing the same file again.
+- `updatedAt` is set to the time of the import: devices only fetch what changed since their last
+  sync. `createdAt` is kept.
+- An archive can come from someone else: the server checks each value again, and entry HTML is
+  sanitized wherever it is shown, the editor included.
+- Whatever can be exported must be importable: when a limit changes on one side (recording size,
+  `MAX_DAY_BYTES`), change the other.
+- A new field or table with user content goes into the archive, its schema and the round-trip test
+  (`archive.test.ts`). Older archives must stay readable: see the rule in `archive/format.ts`.
+
 ## Development Guidelines
 
 ### Creating Features
@@ -343,7 +369,8 @@ npm run --prefix server test:rls  # Test Row-Level Security policies
 
 **Server Testing** (Vitest + Supertest):
 - Scope: Route protection (401 Unauthorized), health checks, API integrity
-- Location: `server/src/__tests__/`
+- Location: `server/src/__tests__/`; `helpers/instance.ts` starts the whole app on an in-memory
+  Postgres (PGlite) with its own encryption key. RLS needs a real Postgres (`test:rls`, in CI)
 - Framework: Vitest + Supertest for HTTP testing
 
 **Client Testing** (Vitest + Testing Library, jsdom):

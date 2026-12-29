@@ -28,6 +28,8 @@
     "tsx": "^4.21.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@electric-sql/pglite-socket": "^0.3.5",
     "@types/cors": "^2.8.19",
     "@types/crypto-js": "^4.2.2",
     "@types/express": "^5.0.6",
@@ -35,6 +37,7 @@
     "@types/pg": "^8.20.0",
     "@types/supertest": "^7.2.0",
     "@vitest/coverage-v8": "^5.0.0",
+    "ajv": "^8.21.0",
     "crypto-js": "^4.2.0",
     "supertest": "^7.2.2",
     "typescript": "^7.0.0",

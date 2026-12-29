@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, forwardRef, useImperativeHandle } from 'react';
+import DOMPurify from 'dompurify';
 import { lensTrack } from '../openlens';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, X, Check, Loader2, Bold, List, Indent, Outdent } from 'lucide-react';
@@ -82,8 +83,10 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
 
   // Initial value only
   useEffect(() => {
-    if (editorRef.current && editorRef.current.innerHTML !== (value || '')) {
-      editorRef.current.innerHTML = value || ''; // nosemgrep: xss-risk-dangerous-html -- content is the user's own journal entries loaded from their own DB, self-XSS only
+    // Cleaned: an entry can come from an imported file, so from someone else.
+    const html = DOMPurify.sanitize(value || '');
+    if (editorRef.current && editorRef.current.innerHTML !== html) {
+      editorRef.current.innerHTML = html; // nosemgrep: xss-risk-dangerous-html -- sanitized just above
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

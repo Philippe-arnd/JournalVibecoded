@@ -250,6 +250,7 @@ export default function LandingView() {
               <PrivacyPoint title="Self-hosted" desc="The app, the database, and the speech-to-text engine all run on our own server." />
               <PrivacyPoint title="No AI training, no resale" desc="Your entries and recordings are never sent to an AI provider and never sold." />
               <PrivacyPoint title="Encrypted where it's stored" desc="Text and audio are encrypted at rest; backups stay encrypted too." />
+              <PrivacyPoint title="Yours to take away" desc="Export your whole journal, recordings included, as files you can open without the app. Import them here or on another server." />
               <PrivacyPoint title="Open source" desc="Every line of the app is on GitHub, so you can check all of the above." />
            </div>
         </div>

@@ -47,8 +47,11 @@ export default function PrivacyPolicyView() {
             </p>
 
             <h2 className="text-xl font-bold text-journal-900 mt-8 mb-4">4. Your Rights</h2>
+            <p className="mb-4">
+                You can take a copy of your whole journal at any time, recordings included: open Settings, then "Your data", then "Export my journal". You get a ZIP file you can read without the app, and import here or on another server. That file is not encrypted, so keep it somewhere safe.
+            </p>
             <p className="mb-6">
-                You have the right to request a copy of your data or request deletion of your account and all associated data at any time.
+                You can also request deletion of your account and all associated data at any time.
             </p>
 
              <h2 className="text-xl font-bold text-journal-900 mt-8 mb-4">5. Contact Us</h2>

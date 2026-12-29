@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./auth";
+import archiveRouter from "./routes/archive";
 import entriesRouter from "./routes/entries";
 import transcribeRouter from "./routes/transcribe";
 import { lensRequests, lensErrors } from "./openlens";
@@ -46,6 +47,10 @@ app.use(cors({
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "Cookie", "traceparent", "tracestate", "baggage", "x-openlens-session"]
 }));
+
+// Before express.json below: an imported day can be larger than its limit, and this router only
+// parses a body once it knows who is sending it.
+app.use("/api/archive", archiveRouter);
 
 // Raised from the Express default (100kb) to fit base64-encoded voice-note
 // recordings (up to 4 sections x ~2MB of encrypted audio, see routes/entries.ts).

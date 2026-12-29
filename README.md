@@ -12,11 +12,13 @@ A personal journaling PWA that makes daily reflection an easy habit: a guided 4-
 -   **Voice dictation**: text appears while you talk (progressive transcription); the recording is kept with the entry and downloaded only when played.
 -   **Private**: transcription runs on our own server (no third-party AI); text and audio are encrypted at rest (AES-256-GCM); usage analytics are self-hosted and never include content.
 -   **Timeline, calendar and streaks**, with an encrypted local cache so the timeline shows at once.
+-   **Yours to take away**: export the whole journal, recordings included, as a ZIP readable without the app, and import it into any instance ([format](docs/journal-archive.md)).
 -   **Installable PWA** with an offline app shell.
 
 ## 📚 Docs
 
 -   [`CLAUDE.md`](CLAUDE.md): architecture, deployment (Coolify, zero-downtime rules), encryption, backups. The reference for contributors and agents.
+-   [`docs/journal-archive.md`](docs/journal-archive.md): the export format, for people and programs that want to read it.
 -   [`docs/`](docs/): incident notes and progress log; [`docs/archive/bmad-output/`](docs/archive/bmad-output/) holds the original B-MAD planning documents (January 2026, no longer up to date).
 
 ## 🚀 Tech Stack

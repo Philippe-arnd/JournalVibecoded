@@ -66,6 +66,26 @@ features:
     success: insights_viewed
     requires: [write-entry]
     paths: ["client/src/views/DailysInsights.jsx"]
+  - key: export-journal
+    name: Export the whole journal
+    purpose: Lets people leave with everything they wrote and recorded.
+    area: Data
+    entry:
+      selectors: ['[data-feature="export-journal"]']
+    success: journal_exported
+    requires: [write-entry]
+    server: ["GET /api/archive/export"]
+    paths: ["client/src/components/DataPanel.jsx", "client/src/services/archiveService.js", "server/src/routes/archive.ts", "server/src/archive/**"]
+  - key: import-journal
+    name: Import an exported journal
+    purpose: Proves an export is complete, and lets people move between servers.
+    area: Data
+    entry:
+      selectors: ['[data-feature="import-journal"]']
+    success: journal_imported
+    requires: [landing]
+    server: ["GET /api/archive/days", "PUT /api/archive/days/:date", "POST /api/archive/milestones"]
+    paths: ["client/src/components/DataPanel.jsx", "client/src/services/archiveService.js", "client/src/utils/zip.js", "server/src/routes/archive.ts"]
   - key: install-app
     name: Install the app (Web Install API)
     purpose: Tells whether people want Journal as a desktop app; only shown on Edge/Chrome 158+ outside the installed window.

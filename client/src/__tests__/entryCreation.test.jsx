@@ -68,6 +68,11 @@ beforeEach(() => {
   })
 })
 
+it('shows an entry without the scripts an imported file could carry', () => {
+  open({ professional_recap: '<b>ok</b><img src="x" onerror="alert(1)"><script>alert(1)</script>' })
+  expect(editor().innerHTML).toBe('<b>ok</b><img src="x">')
+})
+
 describe('voice transcripts', () => {
   it.each([['first card', 0], ['second card', 1]])('types the transcript on the %s', async (_name, swipes) => {
     transcribeAudio.mockResolvedValue('one two three')
