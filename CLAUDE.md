@@ -602,6 +602,8 @@ tests in CI). The API sets its own headers (`server/src/server.ts`). `sw.js` cac
   `https://journal.philapps.com`). `VITE_*` variables are build-time.
 - Health checks enabled on both apps = rolling updates: the new container must be healthy
   before Traefik moves traffic and the old one gets SIGTERM.
+  `/health` runs `SELECT 1` through the app's own pool (`pingDb`, 2s at most, 503 on failure), so
+  a version that cannot reach the database never replaces the one that serves.
 - PR previews are off: a preview API would run against the production database.
 - Environment changes for the API or the client: update the Coolify app *and*
   `docker-compose.app.yml` (local/CI).
