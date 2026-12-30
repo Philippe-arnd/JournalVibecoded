@@ -66,7 +66,7 @@ export default function PasswordConfirmation({
         {confirmPassword.length > 0 && (
           <p
             className={`text-xs font-medium ${
-              passwordsMatch ? 'text-emerald-500' : 'text-red-500'
+              passwordsMatch ? 'text-emerald-700' : 'text-red-700'
             }`}
           >
             {passwordsMatch ? 'Passwords match' : 'Passwords do not match'}

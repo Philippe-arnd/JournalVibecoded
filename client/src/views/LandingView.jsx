@@ -54,14 +54,14 @@ export default function LandingView() {
               </span>
             </h1>
             
-            <p className="animate-enter [animation-delay:0.4s] text-xl text-journal-800/80 max-w-2xl mx-auto mb-10 leading-relaxed">
+            <p className="animate-enter [animation-delay:0.4s] text-xl text-journal-800 max-w-2xl mx-auto mb-10 leading-relaxed">
               Stop staring at a blank page. A guided 4-step flow helps you reflect, learn, and grow in under 5 minutes a day. Type it, or just say it.
             </p>
 
             <div className="animate-enter [animation-delay:0.6s] flex flex-col sm:flex-row items-center gap-4 w-full sm:w-auto">
               <Link 
                 to="/signup" 
-                className="flex items-center gap-2 bg-journal-accent text-white px-8 py-4 rounded-xl font-medium text-lg hover:brightness-110 transition-all shadow-lg shadow-journal-accent/20 w-full sm:w-auto justify-center"
+                className="flex items-center gap-2 bg-journal-accent-dark text-white px-8 py-4 rounded-xl font-medium text-lg hover:brightness-110 transition-all shadow-lg shadow-journal-accent/20 w-full sm:w-auto justify-center"
               >
                 Start Writing Free <ArrowRight size={20} />
               </Link>
@@ -88,7 +88,7 @@ export default function LandingView() {
                   <div className="w-3 h-3 rounded-full bg-yellow-400"></div>
                   <div className="w-3 h-3 rounded-full bg-green-400"></div>
                 </div>
-                <div className="h-5 w-64 bg-white border border-journal-200 rounded flex items-center justify-center text-[10px] text-journal-800/50 font-mono">
+                <div className="h-5 w-64 bg-white border border-journal-200 rounded flex items-center justify-center text-[10px] text-journal-800 font-mono">
                     journal.app/timeline
                 </div>
                 <div className="w-4"></div>
@@ -110,7 +110,7 @@ export default function LandingView() {
             <h2 className="text-3xl md:text-4xl font-serif font-bold text-journal-900 mb-4">
               More than just a diary.
             </h2>
-            <p className="text-lg text-journal-800/70 max-w-2xl mx-auto">
+            <p className="text-lg text-journal-800 max-w-2xl mx-auto">
               Structured reflection that fits in your day, on a phone or a desktop, without giving your thoughts away.
             </p>
           </div>
@@ -158,7 +158,7 @@ export default function LandingView() {
                     <h2 className="text-3xl md:text-4xl font-serif font-bold text-journal-900 leading-tight">
                         Turn chaos into clarity <br/> in 5 minutes a day.
                     </h2>
-                    <p className="text-lg text-journal-800/80">
+                    <p className="text-lg text-journal-800">
                         Most journaling apps leave you staring at a blank screen. We guide you through four specific sections to ensure a balanced reflection.
                     </p>
                     
@@ -178,23 +178,23 @@ export default function LandingView() {
                             </div>
                             <div>
                                 <h4 className="font-serif font-bold text-journal-900">Today's Entry</h4>
-                                <p className="text-xs text-journal-800/60">{new Date().toLocaleDateString()}</p>
+                                <p className="text-xs text-journal-800">{new Date().toLocaleDateString()}</p>
                             </div>
                         </div>
                         <div className="space-y-2">
                             <p className="text-sm font-bold text-journal-900 uppercase tracking-wider">Professional</p>
-                            <p className="text-journal-800/80 italic">"Finally shipped the new landing page design..."</p>
+                            <p className="text-journal-800 italic">"Finally shipped the new landing page design..."</p>
                         </div>
                         <div className="space-y-2">
                             <p className="text-sm font-bold text-journal-900 uppercase tracking-wider">Gratitude</p>
-                            <ul className="text-journal-800/80 space-y-1 list-disc list-inside">
+                            <ul className="text-journal-800 space-y-1 list-disc list-inside">
                                 <li>Morning coffee</li>
                                 <li>Team support</li>
                                 <li>Walking the dog</li>
                             </ul>
                         </div>
                         <div className="mt-6 bg-journal-50 p-4 rounded-xl border border-journal-200">
-                             <div className="flex items-center gap-2 mb-2 text-journal-accent">
+                             <div className="flex items-center gap-2 mb-2 text-journal-accent-dark">
                                 <Mic size={16} />
                                 <span className="text-xs font-bold uppercase">Dictated</span>
                             </div>
@@ -216,7 +216,7 @@ export default function LandingView() {
               <h2 className="text-3xl md:text-4xl font-serif font-bold text-journal-900 mb-4">
                 Private by design.
               </h2>
-              <p className="text-lg text-journal-800/70 max-w-2xl mx-auto">
+              <p className="text-lg text-journal-800 max-w-2xl mx-auto">
                 A journal only works if you can be honest in it. So your words stay where they belong.
               </p>
            </div>
@@ -248,7 +248,7 @@ export default function LandingView() {
           <div className="flex flex-col sm:flex-row justify-center gap-4">
              <Link 
                 to="/signup" 
-                className="bg-journal-accent text-white px-10 py-4 rounded-full font-bold text-lg hover:brightness-110 transition-all shadow-lg shadow-journal-accent/30"
+                className="bg-journal-accent-dark text-white px-10 py-4 rounded-full font-bold text-lg hover:brightness-110 transition-all shadow-lg shadow-journal-accent/30"
               >
                 Get Started for Free
               </Link>
@@ -266,21 +266,21 @@ export default function LandingView() {
           </div>
           
           <div className="flex items-center gap-4">
-             <p className="text-journal-800/60 text-sm">
+             <p className="text-journal-800 text-sm">
                &copy; {new Date().getFullYear()} Journal App. Built with Vibe Coding.
              </p>
              <a 
                 href={SOURCE_URL}
                 target="_blank" 
                 rel="noopener noreferrer"
-                className="text-journal-800/60 hover:text-journal-900 transition-colors"
+                className="text-journal-800 hover:text-journal-900 transition-colors"
                 aria-label="GitHub Repository"
              >
                 <Code2 size={20} />
              </a>
           </div>
 
-          <div className="flex gap-6 text-sm font-medium text-journal-800/80">
+          <div className="flex gap-6 text-sm font-medium text-journal-800">
             <Link to="/privacy" className="hover:text-journal-900">Privacy</Link>
             <Link to="/terms" className="hover:text-journal-900">Terms</Link>
             <a href={`${SOURCE_URL}/issues`} target="_blank" rel="noopener noreferrer" className="hover:text-journal-900">Contact</a>
@@ -301,7 +301,7 @@ function FeatureCard({ icon, title, desc }) {
         {icon}
       </div>
       <h3 className="text-xl font-serif font-bold mb-3 text-journal-900">{title}</h3>
-      <p className="text-journal-800/70 leading-relaxed">{desc}</p>
+      <p className="text-journal-800 leading-relaxed">{desc}</p>
     </div>
   );
 }
@@ -315,7 +315,7 @@ function StepItem({ number, title, desc }) {
             </div>
             <div>
                 <h3 className="font-bold text-journal-900 text-lg">{title}</h3>
-                <p className="text-journal-800/70">{desc}</p>
+                <p className="text-journal-800">{desc}</p>
             </div>
         </div>
     )
@@ -326,7 +326,7 @@ function PrivacyPoint({ title, desc }) {
     return (
         <div className="bg-journal-50 p-6 rounded-2xl border border-journal-200">
             <h3 className="font-bold text-journal-900 mb-2">{title}</h3>
-            <p className="text-journal-800/70 leading-relaxed">{desc}</p>
+            <p className="text-journal-800 leading-relaxed">{desc}</p>
         </div>
     )
 }
@@ -360,7 +360,7 @@ function TimelinePreview() {
             </div>
             <div className="flex items-center gap-2 mt-2">
               <p className="text-journal-500 text-sm md:text-base font-light whitespace-nowrap">Consistency is the key.</p>
-              <div className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1 rounded-full border shadow-sm whitespace-nowrap bg-orange-100 text-orange-600 border-orange-200">
+              <div className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1 rounded-full border shadow-sm whitespace-nowrap bg-orange-100 text-orange-800 border-orange-200">
                 <Flame size={16} fill="currentColor" strokeWidth={1} />
                 <span className="text-sm font-bold">12 Days</span>
               </div>

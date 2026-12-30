@@ -67,7 +67,7 @@ export default function UpdatePasswordView() {
         <h1 className="text-2xl font-serif font-bold text-center text-journal-900 mb-2">
           Set New Password
         </h1>
-        <p className="text-journal-800/60 text-center mb-8">
+        <p className="text-journal-800 text-center mb-8">
           Please create a new password for your account.
         </p>
 
@@ -81,7 +81,7 @@ export default function UpdatePasswordView() {
           />
 
           {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
+            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
               {error}
             </div>
           )}
