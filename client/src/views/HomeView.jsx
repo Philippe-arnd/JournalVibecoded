@@ -11,6 +11,7 @@ import Logo from '../components/Logo';
 import DailysInsights from './DailysInsights';
 import PasswordInput from '../components/PasswordInput';
 import DataPanel from '../components/DataPanel';
+import LiveDictationSetting from '../components/LiveDictationSetting';
 import ExternalAccessPanel from '../components/ExternalAccessPanel';
 import TrashPanel from '../components/TrashPanel';
 import PasswordConfirmation from '../components/PasswordConfirmation';
@@ -689,6 +690,7 @@ function SettingsModal({ onClose, onSignOut, onChanged }) {
                   Automatic detection reads only the first 30 seconds and gets confused when
                   you mix languages, so pick one if you can.
                 </p>
+                <LiveDictationSetting language={transcriptionLanguage} />
               </div>
 
               {canInstall && (

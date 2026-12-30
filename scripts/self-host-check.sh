@@ -24,6 +24,11 @@ docker compose up -d --wait --wait-timeout 180
 [ "$(docker compose exec -T server id -u)" != 0 ]
 curl -fsS $url/api/health; echo
 curl -fsS $url/ | grep -q '<div id="root"'
+# Live dictation: both language packs are served, and a missing file is a 404, not the app's page.
+for pack in fr-de en-es-it-pt; do
+  [ "$(curl -fsS -o /dev/null -w '%{size_download}' $url/speech/tinyasr-10/$pack.tzf.gz)" -gt 30000000 ]
+done
+[ "$(curl -sS -o /dev/null -w '%{http_code}' $url/speech/tinyasr-10/none)" = 404 ]
 
 curl -sS -X POST $url/api/auth/sign-up/email -H "Origin: $url" -H 'Content-Type: application/json' \
   -d '{"email":"c@example.org","password":"Some-Passw0rd","name":"c"}' | grep -q 'ask its administrator'

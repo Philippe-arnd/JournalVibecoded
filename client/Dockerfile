@@ -30,11 +30,19 @@ RUN mkdir -p /sourcemaps \
     && printf '%.7s' "$SOURCE_COMMIT" > /sourcemaps/RELEASE \
     && printf '%s' "$VITE_OPENLENS_HOST" > /sourcemaps/HOST
 
+# Live dictation: the engine and its language packs. Their own stage: downloaded again only when
+# they change, once for all platforms.
+FROM --platform=$BUILDPLATFORM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS speech
+COPY speech /speech
+RUN node /speech/fetch.mjs /packs
+
 # Production stage
 FROM nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 # Upgrade base packages: a scan found busybox and zlib fixes the base image lacked.
 RUN apk upgrade --no-cache && apk add --no-cache curl
 COPY --from=builder /app/dist /usr/share/nginx/html
+# The folder is SPEECH_VERSION in src/speech/packs.js.
+COPY --from=speech /packs /usr/share/nginx/html/speech/tinyasr-10
 COPY --from=builder /sourcemaps /openlens-sourcemaps
 COPY openlens-sourcemaps.sh /docker-entrypoint.d/40-openlens-sourcemaps.sh
 RUN chmod 755 /docker-entrypoint.d/40-openlens-sourcemaps.sh

@@ -2,6 +2,8 @@
 // still opens offline (the timeline then comes from its IndexedDB copy, utils/entryCache.js).
 // Never touches API calls, cross-origin requests or non-GET methods.
 const CACHE_NAME = 'journal-shell-v3';
+// Live dictation's language packs (src/speech/): large, and managed by the app itself.
+const SPEECH_CACHE_PREFIX = 'journal-speech-';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -10,7 +12,9 @@ self.addEventListener('install', () => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.filter((name) => name !== CACHE_NAME).map((name) => caches.delete(name)));
+    await Promise.all(names
+      .filter((name) => name !== CACHE_NAME && !name.startsWith(SPEECH_CACHE_PREFIX))
+      .map((name) => caches.delete(name)));
     await clients.claim();
   })());
 });

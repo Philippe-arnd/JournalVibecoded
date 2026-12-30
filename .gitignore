@@ -10,6 +10,9 @@ build/
 **/build/
 .output/
 
+# Live dictation files, for local runs (client/speech/fetch.mjs)
+client/public/speech/
+
 # Test coverage
 coverage/
 **/coverage/

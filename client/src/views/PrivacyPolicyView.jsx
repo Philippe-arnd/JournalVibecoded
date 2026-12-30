@@ -54,8 +54,8 @@ export default function PrivacyPolicyView({ hostname = window.location.hostname,
                 like your entries, so that you can undo.
               </li>
               <li>
-                <Strong>In your browser:</Strong> the sign-in cookies, your transcription language, the app&apos;s own
-                files, and an encrypted copy of your timeline so that it opens at once. That copy is erased when you
+                <Strong>In your browser:</Strong> the sign-in cookies, your voice settings, the app&apos;s own
+                files (with live dictation, a language pack too), and an encrypted copy of your timeline so that it opens at once. That copy is erased when you
                 sign out. Nothing for tracking.
               </li>
             </List>
@@ -77,6 +77,11 @@ export default function PrivacyPolicyView({ hostname = window.location.hostname,
                 Voice notes are transcribed by a speech-to-text engine that runs on
                 {hosted ? ' our own server' : ' a server chosen by the person who hosts this instance'}. The app
                 sends them to no speech or AI company.
+              </li>
+              <li>
+                With live dictation (Settings, off by default), your words are recognized on your own device
+                instead. The recording is still stored with your entry, and the engine above transcribes it when
+                your device cannot.
               </li>
             </List>
           </Section>

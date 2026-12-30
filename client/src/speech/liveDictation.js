@@ -1,0 +1,251 @@
+// Live dictation: speech turned into text on the device, while the user speaks (engine.worker.js).
+// An option of this device (Settings), next to the recording itself, which is unchanged. It never
+// throws into the recording: when it cannot do the job, `finish()` says so and the caller sends the
+// recording to the server, as without it.
+import captureUrl from './captureWorklet.js?worker&url'
+import { SPEECH_CACHE_PREFIX, packFor } from './packs'
+
+const STORAGE_KEY = 'journal.transcription.live'
+// The engine keeps ~95 MB of memory: given back when unused for a while.
+const IDLE_MS = 2 * 60_000
+// After "stop", without any news from the engine for this long, the server takes over.
+const STALLED_MS = 15_000
+const FLUSH_MS = 500
+
+export const isLiveDictationSupported = () =>
+  typeof window !== 'undefined'
+  && ['Worker', 'WebAssembly', 'AudioContext', 'AudioWorkletNode', 'DecompressionStream', 'caches'].every((name) => name in window)
+
+export function isLiveDictationOn() {
+  try {
+    return localStorage.getItem(STORAGE_KEY) === 'on' && isLiveDictationSupported()
+  } catch {
+    return false
+  }
+}
+
+let worker = null
+let idleTimer = null
+let nextId = 1
+let current = null // the session being recorded or finished
+const loads = new Map() // pack -> { promise, resolve, reject, ready, listeners, received }
+
+function stopEngine(reason) {
+  clearTimeout(idleTimer)
+  worker?.terminate()
+  worker = null
+  const pending = [...loads.values()]
+  loads.clear()
+  for (const load of pending) load.reject(new Error(reason))
+  current?.fail(reason)
+}
+
+function restartIdleTimer() {
+  clearTimeout(idleTimer)
+  idleTimer = setTimeout(() => {
+    const busy = current || [...loads.values()].some((load) => !load.ready)
+    if (busy) restartIdleTimer()
+    else stopEngine('idle')
+  }, IDLE_MS)
+}
+
+function onMessage({ data }) {
+  if (data.type === 'progress') {
+    const load = loads.get(data.pack)
+    if (!load) return
+    load.received = data.received
+    load.listeners.forEach((listener) => listener(data.received))
+  } else if (data.type === 'loaded') {
+    // The engine holds one pack at a time.
+    for (const pack of [...loads.keys()]) if (pack !== data.pack && loads.get(pack).ready) loads.delete(pack)
+    const load = loads.get(data.pack)
+    if (load) {
+      load.ready = true
+      load.resolve()
+    }
+  } else if (data.type === 'load-failed') {
+    const load = loads.get(data.pack)
+    loads.delete(data.pack) // tried again next time
+    load?.reject(new Error(data.error))
+  } else if (data.type === 'failed') {
+    stopEngine(data.error) // its memory can be in any state
+  } else if (data.id === current?.id) {
+    current.receive(data)
+  }
+}
+
+// Downloads (once) and loads what `language` needs. Safe to call often. `onProgress(bytes)`.
+export function prepareLiveDictation(language, onProgress) {
+  const pack = packFor(language)
+  if (!pack) return Promise.reject(new Error('No pack for this language'))
+  if (!worker) {
+    try {
+      worker = new Worker(new URL('./engine.worker.js', import.meta.url), { type: 'module' })
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    worker.onmessage = onMessage
+    worker.onerror = (event) => {
+      event.preventDefault?.()
+      stopEngine(event.message || 'speech engine stopped')
+    }
+  }
+  restartIdleTimer()
+  let load = loads.get(pack)
+  if (!load) {
+    load = { listeners: new Set(), received: 0, ready: false }
+    load.promise = new Promise((resolve, reject) => Object.assign(load, { resolve, reject }))
+    load.promise.catch(() => {}) // callers that only warm it up do not listen
+    loads.set(pack, load)
+    worker.postMessage({ type: 'load', pack })
+  }
+  if (onProgress) {
+    load.listeners.add(onProgress)
+    if (load.received) onProgress(load.received)
+  }
+  return load.promise
+}
+
+// Off: the downloaded files go too.
+export async function setLiveDictation(on) {
+  try {
+    if (on) localStorage.setItem(STORAGE_KEY, 'on')
+    else localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // Not kept; not worth surfacing.
+  }
+  if (on) return
+  stopEngine('turned off')
+  try {
+    const names = await caches.keys()
+    await Promise.all(names.filter((name) => name.startsWith(SPEECH_CACHE_PREFIX)).map((name) => caches.delete(name)))
+  } catch {
+    // Nothing was kept.
+  }
+}
+
+/**
+ * One take. Call inside the tap: iOS only starts an AudioContext there. Null when live dictation is
+ * off or cannot serve this language.
+ * `onText({ text, partial })`: `text` is final and new; `partial` replaces the previous partial.
+ */
+export function createLiveTake(language, onText) {
+  if (!isLiveDictationOn() || !packFor(language)) return null
+  let context
+  let captureReady // loaded while the microphone opens, or the first words would be missed
+  try {
+    context = new AudioContext()
+    context.resume().catch(() => {})
+    captureReady = context.audioWorklet.addModule(captureUrl)
+    captureReady.catch(() => {}) // reported by start()
+  } catch {
+    return null
+  }
+
+  const id = nextId
+  nextId += 1
+  let waiting = [] // audio recorded before the engine was ready
+  let ready = false
+  let closed = false // no more events for the caller
+  let error = null
+  let heardText = false
+  let node = null
+  let settle = null
+  let stallTimer = null
+
+  const close = () => {
+    if (closed) return
+    closed = true
+    clearTimeout(stallTimer)
+    waiting = []
+    node?.port.close()
+    context.close().catch(() => {})
+    if (current === take) current = null
+    restartIdleTimer()
+    settle?.({ ok: !error, heardText })
+  }
+  const watchStall = () => {
+    clearTimeout(stallTimer)
+    stallTimer = setTimeout(() => stopEngine('too slow'), STALLED_MS)
+  }
+
+  const take = {
+    id,
+    fail(reason) {
+      if (closed) return
+      error = reason
+      onText({ text: '', partial: '' }) // nothing will confirm these words any more
+      close()
+    },
+    receive(message) {
+      if (closed) return
+      if (settle) watchStall()
+      if (message.type === 'done') close()
+      else if (message.type === 'text') {
+        if (message.text) heardText = true
+        onText({ text: message.text, partial: message.partial })
+      }
+    },
+    /** The microphone is open. */
+    async start(stream) {
+      if (closed) return
+      current?.fail('replaced')
+      current = take
+      const send = (samples) => {
+        if (closed) return
+        if (ready) worker?.postMessage({ type: 'audio', id, samples }, [samples.buffer])
+        else waiting.push(samples)
+      }
+      prepareLiveDictation(language).then(() => {
+        if (closed) return
+        worker.postMessage({ type: 'start', id, language })
+        ready = true
+        waiting.splice(0).forEach(send)
+      }, (reason) => take.fail(reason.message))
+      try {
+        await captureReady
+        if (closed) return
+        node = new AudioWorkletNode(context, 'journal-capture')
+        node.port.onmessage = ({ data }) => { if (data !== 'end') send(data) }
+        context.createMediaStreamSource(stream).connect(node)
+      } catch (reason) {
+        take.fail(String(reason?.message || reason))
+      }
+    },
+    /**
+     * The user stopped: resolves once the last words are in, `{ ok, heardText }`. A pack still being
+     * downloaded is not waited for: the server is faster.
+     */
+    async finish() {
+      if (closed) return { ok: false, heardText }
+      if (node) {
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, FLUSH_MS)
+          const { onmessage } = node.port
+          node.port.onmessage = (event) => {
+            onmessage(event)
+            if (event.data === 'end') {
+              clearTimeout(timer)
+              resolve()
+            }
+          }
+          node.port.postMessage('flush')
+        })
+      }
+      if (closed || !ready) {
+        if (!closed) take.fail('not ready')
+        return { ok: false, heardText }
+      }
+      return new Promise((resolve) => {
+        settle = resolve
+        worker.postMessage({ type: 'finish', id })
+        watchStall()
+      })
+    },
+    /** The microphone could not be opened. */
+    cancel() {
+      if (!closed) take.fail('cancelled')
+    },
+  }
+  return take
+}

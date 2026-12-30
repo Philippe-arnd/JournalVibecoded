@@ -81,6 +81,18 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
   // Set while a transcript is being revealed: shows the rest of it at once.
   const finishRevealRef = useRef(null);
 
+  // Live dictation: marks where its text goes, and shows the words that may still change. Never
+  // part of the entry (getHtml).
+  const dictationRef = useRef(null);
+
+  const getHtml = () => {
+    const el = editorRef.current;
+    if (!el.querySelector('[data-dictation]')) return el.innerHTML;
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll('[data-dictation]').forEach((mark) => mark.remove());
+    return copy.innerHTML;
+  };
+
   // Initial value only
   useEffect(() => {
     // Cleaned: an entry can come from an imported file, so from someone else.
@@ -93,7 +105,7 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
 
   const handleInput = () => {
     if (editorRef.current) {
-      onChange(editorRef.current.innerHTML);
+      onChange(getHtml());
     }
   };
 
@@ -138,6 +150,58 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
       selection?.addRange(range);
       handleInput();
     },
+    // Live dictation: adds `text` for good and shows `partial` after it. Final words are only ever
+    // added before the mark, so what the user edits meanwhile, dictated or not, stays as it is.
+    // Never takes the focus: it would open the keyboard.
+    dictate({ text, partial }) {
+      const el = editorRef.current;
+      if (!el) return;
+      let mark = dictationRef.current;
+      if (!mark || !el.contains(mark)) {
+        const range = getInsertionRange(el).range.cloneRange(); // not the user's own selection
+        // The mark was erased with the text around it: go on at the end.
+        if (mark) {
+          range.selectNodeContents(el);
+          range.collapse(false);
+        }
+        mark = document.createElement('span');
+        mark.dataset.dictation = '';
+        mark.contentEditable = 'false';
+        range.collapse(false);
+        range.insertNode(mark);
+        dictationRef.current = mark;
+      }
+      const spaceBefore = () => {
+        const before = document.createRange();
+        before.selectNodeContents(el);
+        before.setEndBefore(mark);
+        return /\S$/.test(before.toString()) ? ' ' : '';
+      };
+      if (text) {
+        const added = spaceBefore() + text;
+        const previous = mark.previousSibling;
+        if (previous?.nodeType === Node.TEXT_NODE) previous.appendData(added);
+        else mark.before(added);
+      }
+      mark.textContent = partial ? spaceBefore() + partial : '';
+      if (text) handleInput();
+      mark.scrollIntoView?.({ block: 'nearest' });
+    },
+    endDictation() {
+      const el = editorRef.current;
+      const mark = dictationRef.current;
+      dictationRef.current = null;
+      if (!el) return;
+      const selection = window.getSelection();
+      if (mark && el.contains(mark) && document.activeElement === el && selection?.isCollapsed) {
+        const range = document.createRange();
+        range.setStartBefore(mark);
+        range.collapse(true);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      el.querySelectorAll('[data-dictation]').forEach((node) => node.remove());
+    },
     // Same insertion point as insertText, but reveals the text progressively
     // (typewriter effect) instead of all at once — used for voice transcripts.
     // Resolves once the whole text is shown.
@@ -162,7 +226,7 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
       finishRevealRef.current = () => {
         if (el.contains(textNode)) {
           textNode.textContent = prefix + text;
-          onChange(el.innerHTML);
+          onChange(getHtml());
         }
         finish();
       };
@@ -446,6 +510,13 @@ export default function EntryCreationView({ onClose, onFinish, onLateSave, initi
     return mountedRef.current ? Promise.resolve() : saveLate();
   };
 
+  // Live dictation follows the same rule.
+  const insertLiveText = (field, { text, partial }) => {
+    const editor = editors.get(field);
+    if (editor) editor.dictate({ text, partial });
+    else if (text) insertTranscript(field, text);
+  };
+
   const handleNext = () => {
     if (currentSectionIndex < SECTIONS.length - 1) {
       saveProgress(false); // background save, doesn't block navigation
@@ -670,6 +741,8 @@ export default function EntryCreationView({ onClose, onFinish, onLateSave, initi
                     loadAudio={() => loadAudio(section.audioField)}
                     onAudioRecorded={(blob) => handleAudioRecorded(section.audioField, blob)}
                     onTranscript={(text) => insertTranscript(section.field, text)}
+                    onLiveText={(live) => insertLiveText(section.field, live)}
+                    onLiveEnd={() => editors.get(section.field)?.endDictation()}
                     onBusyChange={setVoiceBusy}
                   />
                 }

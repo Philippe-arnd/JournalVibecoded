@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Mic, Square, Loader2, Play, Pause, RotateCcw } from 'lucide-react';
 import { transcribeAudio } from '../services/transcriptionService';
+import { createLiveTake, isLiveDictationOn, prepareLiveDictation } from '../speech/liveDictation';
 import { getTranscriptionLanguage } from '../utils/transcriptionLanguage';
 import { lensTrack } from '../openlens';
 import { trackWork } from '../utils/pendingWork';
@@ -33,8 +34,10 @@ function formatTime(seconds) {
 // `onAudioRecorded(blob)`: a new take; may reject if it could not be kept.
 // `onTranscript(text)`: also called after this button is gone (card swiped away, view closed), so
 // the text is never dropped.
+// `onLiveText({ text, partial })` / `onLiveEnd()`: live dictation (speech/liveDictation.js), also
+// called after this button is gone.
 // `onBusyChange(bool)`: true once the recording is stopped and until its transcript is in.
-export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, onAudioRecorded, onTranscript, onBusyChange }) {
+export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, onAudioRecorded, onTranscript, onLiveText, onLiveEnd, onBusyChange }) {
   const [status, setStatus] = useState('idle'); // idle | recording | processing | transcribing
   const [elapsed, setElapsed] = useState(0);
   const [errorMessage, setErrorMessage] = useState(null);
@@ -64,6 +67,11 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
   }, [busy, onBusyChange]);
   // Unmounted mid-transcription (card swiped away): don't leave the dots on.
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
+
+  // Live dictation: ready before the microphone is pressed.
+  useEffect(() => {
+    if (isLiveDictationOn()) prepareLiveDictation(getTranscriptionLanguage()).catch(() => {});
+  }, []);
 
   const releaseResources = useCallback(() => {
     if (timerRef.current) {
@@ -105,6 +113,8 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
   const startRecording = async () => {
     setErrorMessage(null);
     if (audioRef.current) audioRef.current.pause();
+    const language = getTranscriptionLanguage();
+    const live = createLiveTake(language, onLiveText); // before any await: it needs the tap
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
@@ -123,6 +133,7 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
 
       const handleStop = async () => {
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        const liveResult = live?.finish().finally(onLiveEnd);
         releaseResources();
 
         // Persist the audio before transcribing: the recording is the part the user
@@ -131,6 +142,7 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
         try {
           await onAudioRecorded(blob);
         } catch {
+          await liveResult;
           if (mountedRef.current) {
             setErrorMessage("Impossible d'enregistrer l'audio.");
             setStatus('idle');
@@ -141,10 +153,17 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
 
         setStatus('transcribing');
         try {
-          const text = await transcribeAudio(blob, getTranscriptionLanguage());
+          const { ok, heardText } = (await liveResult) || {};
+          if (heardText) {
+            // Its text is in the entry: asking the server too would write it twice.
+            lensTrack('voice_transcribed', { engine: 'device' });
+            if (!ok) throw new Error("La dictée s'est interrompue. L'audio a été conservé.");
+            return;
+          }
+          const text = await transcribeAudio(blob, language);
           if (text) {
             await onTranscript(text);
-            lensTrack('voice_transcribed');
+            lensTrack('voice_transcribed', { engine: 'server' });
           } else if (mountedRef.current) {
             setErrorMessage("Aucune parole n'a été reconnue, l'audio a été conservé.");
           }
@@ -161,6 +180,7 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
       recorder.onstop = () => { trackWork(handleStop()); };
 
       recorder.start();
+      live?.start(stream);
       setStatus('recording');
 
       let seconds = 0;
@@ -172,6 +192,7 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
         }
       }, 1000);
     } catch {
+      live?.cancel();
       releaseResources();
       setErrorMessage('Microphone inaccessible. Vérifiez les permissions.');
       setStatus('idle');
