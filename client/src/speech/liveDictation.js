@@ -6,6 +6,10 @@ import captureUrl from './captureWorklet.js?worker&url'
 import { SPEECH_CACHE_PREFIX, packFor } from './packs'
 
 const STORAGE_KEY = 'journal.transcription.live'
+// How this device gives its sound to the live part: 'shared' (the recording's own stream) or 'raw'
+// (a second one, without the browser's processing). Some phones give silence on one of them: a take
+// without sound makes the next one try the other.
+const MIC_KEY = 'journal.transcription.live.mic'
 // The engine keeps ~95 MB of memory: given back when unused for a while.
 const IDLE_MS = 2 * 60_000
 // After "stop", without any news from the engine for this long, the server takes over.
@@ -25,6 +29,21 @@ export function isLiveDictationOn() {
     return localStorage.getItem(STORAGE_KEY) === 'on' && isLiveDictationSupported()
   } catch {
     return false
+  }
+}
+
+function microphoneMode() {
+  try {
+    return localStorage.getItem(MIC_KEY) === 'raw' ? 'raw' : 'shared'
+  } catch {
+    return 'shared'
+  }
+}
+function tryOtherMicrophone(mode) {
+  try {
+    localStorage.setItem(MIC_KEY, mode === 'raw' ? 'shared' : 'raw')
+  } catch {
+    // Not kept: the same mode next time.
   }
 }
 
@@ -114,7 +133,7 @@ export function prepareLiveDictation(language, onProgress) {
 export async function setLiveDictation(on) {
   try {
     if (on) localStorage.setItem(STORAGE_KEY, 'on')
-    else localStorage.removeItem(STORAGE_KEY)
+    else [STORAGE_KEY, MIC_KEY].forEach((key) => localStorage.removeItem(key))
   } catch {
     // Not kept; not worth surfacing.
   }
@@ -129,23 +148,11 @@ export async function setLiveDictation(on) {
 }
 
 /**
- * One take. Call inside the tap: iOS only starts an AudioContext there. Null when live dictation is
- * off or cannot serve this language.
+ * One take. Null when live dictation is off or cannot serve this language.
  * `onText({ text, partial })`: `text` is final and new; `partial` replaces the previous partial.
  */
 export function createLiveTake(language, onText) {
   if (!isLiveDictationOn() || !packFor(language)) return null
-  let context
-  let captureReady // loaded while the microphone opens, or the first words would be missed
-  try {
-    context = new AudioContext()
-    context.resume().catch(() => {})
-    captureReady = context.audioWorklet.addModule(captureUrl)
-    captureReady.catch(() => {}) // reported by start()
-  } catch {
-    return null
-  }
-
   const id = nextId
   nextId += 1
   let waiting = [] // audio recorded before the engine was ready
@@ -154,6 +161,10 @@ export function createLiveTake(language, onText) {
   let error = null
   let heardText = false
   let peak = 0
+  let heard = 0 // samples
+  let context = null
+  let ownStream = null
+  const mode = microphoneMode()
   let node = null
   let settle = null
   let stallTimer = null
@@ -162,15 +173,19 @@ export function createLiveTake(language, onText) {
   const result = () => ({
     ok: !error,
     heardText,
-    reason: error || (heardText ? null : peak < SILENCE ? 'no sound' : 'nothing recognized'),
+    reason: error || (heardText ? null : peak < SILENCE ? noSound : 'nothing recognized'),
   })
+  let noSound = ''
   const close = () => {
     if (closed) return
     closed = true
+    noSound = `no sound: ${mode}, ${context?.state}, ${context?.sampleRate} Hz, ${(heard / 16000).toFixed(1)} s`
+    if (node && !error && peak < SILENCE) tryOtherMicrophone(mode)
+    ownStream?.getTracks().forEach((track) => track.stop())
     clearTimeout(stallTimer)
     waiting = []
     node?.port.close()
-    context.close().catch(() => {})
+    context?.close().catch(() => {})
     if (current === take) current = null
     restartIdleTimer()
     settle?.(result())
@@ -204,6 +219,7 @@ export function createLiveTake(language, onText) {
       current = take
       const send = (samples) => {
         if (closed) return
+        heard += samples.length
         for (const sample of samples) if (sample > peak) peak = sample
         if (ready) worker?.postMessage({ type: 'audio', id, samples }, [samples.buffer])
         else waiting.push(samples)
@@ -215,11 +231,23 @@ export function createLiveTake(language, onText) {
         waiting.splice(0).forEach(send)
       }, (reason) => take.fail(`load: ${reason.message}`))
       try {
-        await captureReady
-        if (closed) return
+        if (mode === 'raw') {
+          ownStream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+          })
+        }
+        // Only now that the microphone is open: a context started before it got silence on an
+        // Android phone (2026-12-30).
+        if (!closed) context = new AudioContext()
+        await context?.audioWorklet.addModule(captureUrl)
+        if (closed) {
+          ownStream?.getTracks().forEach((track) => track.stop())
+          return
+        }
         node = new AudioWorkletNode(context, 'journal-capture')
         node.port.onmessage = ({ data }) => { if (data !== 'end') send(data) }
-        context.createMediaStreamSource(stream).connect(node)
+        context.createMediaStreamSource(ownStream || stream).connect(node)
+        if (context.state === 'suspended') await context.resume()
       } catch (reason) {
         take.fail(`capture: ${reason?.message || reason}`)
       }
