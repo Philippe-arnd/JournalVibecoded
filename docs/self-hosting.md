@@ -29,8 +29,8 @@ The images are `ghcr.io/philippe-arnd/journalvibecoded-server` and `-client`, fo
 Without email set up, sign-up is closed and accounts are created here:
 
 ```bash
-docker compose exec server ./node_modules/.bin/tsx src/scripts/user.ts create you@example.com
-docker compose exec server ./node_modules/.bin/tsx src/scripts/user.ts reset-password you@example.com
+docker compose exec server node dist/scripts/user.js create you@example.com
+docker compose exec server node dist/scripts/user.js reset-password you@example.com
 ```
 
 Each prints a password. Change it in the settings after signing in.

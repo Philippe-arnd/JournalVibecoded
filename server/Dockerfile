@@ -24,11 +24,9 @@ RUN npm ci --omit=dev --legacy-peer-deps
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/src/templates ./src/templates
-COPY --from=builder /app/src ./src
 COPY --from=builder /app/drizzle ./drizzle
-COPY --from=builder /app/drizzle.config.ts ./drizzle.config.ts
 
-# Nothing is written to disk at runtime (tsx caches in /tmp).
+# Nothing is written to disk at runtime.
 USER node
 
 EXPOSE 3000
@@ -37,4 +35,6 @@ EXPOSE 3000
 # encryption (migrate-encryption.ts), make the first account if asked, then start the server.
 # `exec` makes node PID 1, so it gets the SIGTERM of a deploy and can drain (src/server.ts);
 # under `sh -c` the signal stopped at the shell and node was SIGKILLed 10s later.
-CMD ["sh", "-c", "./node_modules/.bin/tsx src/scripts/check-config.ts && ./node_modules/.bin/tsx src/scripts/migrate.ts && ./node_modules/.bin/tsx src/scripts/backfill-account-issuer.ts && ./node_modules/.bin/tsx src/scripts/apply-rls-prod.ts && ./node_modules/.bin/tsx src/scripts/migrate-encryption.ts && ./node_modules/.bin/tsx src/scripts/first-user.ts && exec node dist/server.js"]
+# --max-semi-space-size=2 (MB): V8 otherwise keeps a large young generation it does not need at this
+# traffic, which was most of the memory of the process.
+CMD ["sh", "-c", "node dist/scripts/check-config.js && node dist/scripts/migrate.js && node dist/scripts/backfill-account-issuer.js && node dist/scripts/apply-rls-prod.js && node dist/scripts/migrate-encryption.js && node dist/scripts/first-user.js && exec node --max-semi-space-size=2 dist/server.js"]
