@@ -221,8 +221,13 @@ below). The take itself is uploaded on its own, right after "stop".
   player. `voice_transcribed` and `voice_failed` (`live`, `after`) say why: look at them first when
   someone reports a problem, since nothing else does. Once some text is in the entry the recording is
   not transcribed: it would write it twice.
-- In the editor, final words are only ever added before a `[data-dictation]` mark, which shows the
-  words that may still change and is never saved (`getHtml`). So edits made while dictating are kept.
+- The editor is ProseMirror (`components/RichTextEditor.jsx`). Final words are added at a position that
+  follows what the user edits; the words that may still change are a decoration, never part of the
+  document, so they cannot be saved. Each phrase is one "undo". While the phone's keyboard composes
+  a word, dictated text is held back: changing the text around it would write that word twice.
+- `utils/entryDocument.js` turns stored HTML into the editor's document and back. The HTML keeps the
+  shape it had with `execCommand` (first line bare, then `<div>`s): older bundles, `entries/html.ts`
+  and the export read it. Opening an entry never rewrites it; only an edit does.
 - One continuous stream, not segments: the engine re-reads it
   with context at each pause.
 - The AudioContext is created once the microphone is open: created before, it got silence on a real

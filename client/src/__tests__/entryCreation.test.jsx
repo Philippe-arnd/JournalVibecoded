@@ -41,10 +41,8 @@ let save
 let handlers
 const editors = () => [...document.querySelectorAll('[contenteditable]')]
 const editor = () => editors().at(-1)
-const type = (html) => {
-  editor().innerHTML = html
-  fireEvent.input(editor())
-}
+// ProseMirror reads what the browser changed through a MutationObserver: one tick later.
+const type = (text) => act(async () => { editor().firstChild.textContent = text })
 const swipeNext = async () => {
   const before = editor()
   fireEvent.click(screen.getAllByLabelText('Next section').at(-1))
@@ -78,7 +76,9 @@ beforeEach(() => {
 
 it('shows an entry without the scripts an imported file could carry', () => {
   open({ professional_recap: '<b>ok</b><img src="x" onerror="alert(1)"><script>alert(1)</script>' })
-  expect(editor().innerHTML).toBe('<b>ok</b><img src="x">')
+  expect(editor().querySelector('b').textContent).toBe('ok')
+  expect(editor().querySelector('img[src="x"]')).toBeTruthy()
+  expect(editor().innerHTML).not.toMatch(/onerror|script/)
 })
 
 describe('voice transcripts', () => {
@@ -127,7 +127,7 @@ describe('voice transcripts', () => {
     await record()
     stop()
     await waitFor(() => expect(editor().textContent.length).toBeGreaterThan(0))
-    expect(editor().textContent.length).toBeLessThan(long.length)
+    expect(editor().querySelector('[style*="opacity: 0"]')).toBeTruthy() // not all shown yet
     view.unmount()
     await waitFor(() => expect(savedText('professional_recap')).toBe(long))
   })
@@ -136,7 +136,7 @@ describe('voice transcripts', () => {
 describe('leaving the editor', () => {
   it('saves what was just typed when closing', async () => {
     open()
-    type('just typed')
+    await type('just typed')
     fireEvent.click(screen.getByLabelText('Close'))
     await waitFor(() => expect(handlers.onClose).toHaveBeenCalledWith(expect.objectContaining({ id: 'e1' })))
     expect(savedText('professional_recap')).toBe('just typed')
@@ -144,7 +144,7 @@ describe('leaving the editor', () => {
 
   it('saves what was just typed when the view goes away on its own (browser back)', async () => {
     const view = open()
-    type('just typed')
+    await type('just typed')
     view.unmount()
     await waitFor(() => expect(handlers.onLateSave).toHaveBeenCalled())
     expect(savedText('professional_recap')).toBe('just typed')
@@ -161,7 +161,7 @@ describe('leaving the editor', () => {
     open()
     for (let i = 0; i < 3; i += 1) await swipeNext()
     save.mockRejectedValue(new Error('offline'))
-    type('grateful')
+    await type('grateful')
     fireEvent.click(screen.getByLabelText('Finish'))
     await screen.findByRole('alert')
     expect(handlers.onFinish).not.toHaveBeenCalled()
@@ -177,7 +177,7 @@ describe('leaving the editor', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     save.mockRejectedValue(new Error('offline'))
     open()
-    type('text')
+    await type('text')
     fireEvent.click(screen.getByLabelText('Close'))
     await waitFor(() => expect(confirm).toHaveBeenCalled())
     expect(handlers.onClose).not.toHaveBeenCalled()
