@@ -46,9 +46,6 @@ input::-webkit-credentials-auto-fill-button {
 [data-dictation] {
   opacity: 0.5;
 }
-[contenteditable][data-empty="true"]:has([data-dictation]:not(:empty))::before {
-  content: none;
-}
 
 /* Voice input stopped, transcript still coming: three dots right after the last word, in the
    text's own font and size, lit one after the other like a "typing" indicator. They are a real
@@ -61,7 +58,7 @@ input::-webkit-credentials-auto-fill-button {
 @property --dot-3 { syntax: '<color>'; inherits: false; initial-value: rgb(61 141 136 / 0.3); }
 [contenteditable][data-transcribing="true"]:not(:has(> :is(p, div, blockquote, h1, h2, h3, ul, ol)))::after,
 [contenteditable][data-transcribing="true"] > :is(p, div, blockquote, h1, h2, h3):last-child::after,
-[contenteditable][data-transcribing="true"] > :is(ul, ol):last-child > li:last-child::after {
+[contenteditable][data-transcribing="true"] > :is(ul, ol):last-child > li:last-child > div:last-child::after {
   content: '...';
   font: inherit;
   letter-spacing: 0.05em;
@@ -76,6 +73,10 @@ input::-webkit-credentials-auto-fill-button {
     transcribing-dot-1 1.2s ease-in-out infinite,
     transcribing-dot-2 1.2s ease-in-out 0.2s infinite,
     transcribing-dot-3 1.2s ease-in-out 0.4s infinite;
+}
+/* The <br> that holds an empty line open would push the dots to the next one. */
+[contenteditable][data-transcribing="true"] .ProseMirror-trailingBreak {
+  display: none;
 }
 /* With no text yet the placeholder is hidden, so the dots stand alone. */
 [contenteditable][data-transcribing="true"][data-empty="true"]::before {

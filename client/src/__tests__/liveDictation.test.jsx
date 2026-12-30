@@ -138,7 +138,8 @@ describe('dictation', () => {
     await say('Ça va ?')
     await act(async () => engine.say({ type: 'done', id: engine.id }))
     await screen.findByLabelText('Réenregistrer')
-    expect(editor().innerHTML).toBe('Before. Bonjour. Ça va ?')
+    expect(editor().textContent).toBe('Before. Bonjour. Ça va ?')
+    await waitFor(() => expect(savedText()).toBe('Before. Bonjour. Ça va ?'), { timeout: 4000 })
     expect(uploadSectionAudio).toHaveBeenCalledTimes(1) // the recording is kept as before
   })
 
@@ -147,12 +148,10 @@ describe('dictation', () => {
     await record()
     await waitFor(() => expect(engine.types).toContain('start'))
     await say('Un deux.', 'tr')
-    editor().firstChild.data = 'Un DEUX.'
-    fireEvent.input(editor())
+    await act(async () => { editor().firstChild.firstChild.data = 'Un DEUX.' })
     await say('Trois.')
     expect(editor().textContent).toBe('Un DEUX. Trois.')
-    editor().innerHTML = 'Tout effacé' // the mark goes too
-    fireEvent.input(editor())
+    await act(async () => { editor().firstChild.textContent = 'Tout effacé' }) // the mark goes too
     await say('Quatre.')
     expect(editor().textContent).toBe('Tout effacé Quatre.')
   })
@@ -215,7 +214,7 @@ describe('dictation', () => {
 
     // The next take tries a microphone of its own, and gives it back.
     const asked = vi.spyOn(navigator.mediaDevices, 'getUserMedia')
-    fireEvent.click(screen.getByLabelText('Réenregistrer'))
+    fireEvent.click(await screen.findByLabelText('Réenregistrer'))
     await waitFor(() => expect(asked).toHaveBeenLastCalledWith({ audio: expect.objectContaining({ autoGainControl: false }) }))
     expect(asked).toHaveBeenCalledTimes(2)
   })
