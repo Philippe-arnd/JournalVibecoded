@@ -69,6 +69,10 @@ class FakeRecorder {
   }
 }
 
+class FakeDecoder {
+  decodeAudioData = async () => ({ getChannelData: () => new Float32Array(16000) })
+}
+
 let save
 let deleted
 const editor = () => [...document.querySelectorAll('[contenteditable="true"], [contenteditable=""]')].at(-1)
@@ -90,6 +94,7 @@ beforeEach(async () => {
     Worker: FakeWorker,
     AudioContext: FakeContext,
     AudioWorkletNode: FakeNode,
+    OfflineAudioContext: FakeDecoder,
     DecompressionStream: class {},
     MediaRecorder: FakeRecorder,
     caches: { keys: async () => ['journal-shell-v3', 'journal-speech-old'], delete: async (name) => deleted.push(name) },
@@ -107,7 +112,7 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   await setLiveDictation(false) // also ends the engine
-  for (const name of ['Worker', 'AudioContext', 'AudioWorkletNode', 'DecompressionStream', 'caches']) delete window[name]
+  for (const name of ['Worker', 'AudioContext', 'AudioWorkletNode', 'OfflineAudioContext', 'DecompressionStream', 'caches']) delete window[name]
 })
 
 describe('live dictation', () => {
@@ -161,7 +166,6 @@ describe('live dictation', () => {
   })
 
   it.each([
-    ['the pack is still being downloaded', async () => { answersLoad = null }],
     ['the pack cannot be loaded', async () => { answersLoad = 'load-failed' }],
     ['the language is detected automatically', async () => setTranscriptionLanguage('auto')],
     ['it is turned off', () => setLiveDictation(false)],
@@ -174,12 +178,42 @@ describe('live dictation', () => {
     expect(transcribeAudio).toHaveBeenCalledTimes(1)
   })
 
+  it('gives up on a pack that takes too long, and says why', async () => {
+    answersLoad = null
+    open()
+    await record()
+    stop()
+    await waitFor(() => expect(editor().textContent).toBe('from the server'), { timeout: 6000 })
+    await screen.findByText(/par le serveur.*not ready/)
+  }, 10_000)
+
+  it('transcribes the recording on the device when the live part got no sound', async () => {
+    open('Avant.')
+    await record()
+    stop()
+    await waitFor(() => expect(engine.types.at(-1)).toBe('finish'))
+    await act(async () => engine.say({ type: 'done', id: engine.id }))
+    await waitFor(() => expect(engine.types.at(-1)).toBe('recording'))
+    const { id, language } = engine.sent.at(-1)
+    expect(language).toBe('fr')
+    await act(async () => {
+      engine.say({ type: 'text', id, text: 'Un.', partial: '' })
+      engine.say({ type: 'text', id, text: 'Deux.', partial: '' })
+      engine.say({ type: 'done', id })
+    })
+    await waitFor(() => expect(editor().textContent).toBe('Avant. Un. Deux.'))
+    await screen.findByText(/pas en direct \(no sound\)/)
+    expect(transcribeAudio).not.toHaveBeenCalled()
+  })
+
   it('lets the server transcribe when nothing was recognized', async () => {
     open()
     await record()
     stop()
     await waitFor(() => expect(engine.types.at(-1)).toBe('finish'))
     await act(async () => engine.say({ type: 'done', id: engine.id }))
+    await waitFor(() => expect(engine.types.at(-1)).toBe('recording'))
+    await act(async () => engine.say({ type: 'done', id: engine.sent.at(-1).id }))
     await waitFor(() => expect(editor().textContent).toBe('from the server'))
   })
 

@@ -3,7 +3,7 @@
 // import is a clock: it can reach neither the network nor the page.
 //
 // In:  { type: 'load', pack } | { type: 'start', id, language } | { type: 'audio', id, samples }
-//      | { type: 'finish', id } | { type: 'cancel', id }
+//      | { type: 'finish', id } | { type: 'cancel', id } | { type: 'recording', id, language, samples }
 // Out: { type: 'progress', pack, received } | { type: 'loaded', pack } | { type: 'load-failed', pack, error }
 //      | { type: 'text', id, text, partial } | { type: 'done', id } | { type: 'failed', id, error }
 import { SPEECH_CACHE_PREFIX, SPEECH_VERSION } from './packs'
@@ -121,17 +121,22 @@ function endSession() {
   sessionId = null
 }
 
-function start({ id, language }) {
-  endSession()
+// Calls `make(language, error, size)` with the language as the engine wants it.
+function withLanguage(language, make) {
   const code = new TextEncoder().encode(`${language}\0`)
   const pointer = put(code)
   try {
-    session = orThrow((error, size) =>
-      wasm.tinyasr_session_new(models, pointer, wasm.tinyasr_clock(), BEAM, 0, error, size))
-    sessionId = id
+    return orThrow((error, size) => make(pointer, error, size))
   } finally {
     wasm.tinyasr_dealloc(pointer, code.length)
   }
+}
+
+function start({ id, language }) {
+  endSession()
+  session = withLanguage(language, (code, error, size) =>
+    wasm.tinyasr_session_new(models, code, wasm.tinyasr_clock(), BEAM, 0, error, size))
+  sessionId = id
 }
 
 const joinWords = (words) => words.map((word, i) => (i > 0 && !word.join ? ' ' : '') + word.text).join('')
@@ -151,15 +156,39 @@ function report(events) {
   }
 }
 
-function hear(samples) {
+function withSamples(samples, action) {
   const size = samples.length * 4
   const pointer = wasm.tinyasr_alloc(size)
   new Float32Array(wasm.memory.buffer, pointer, samples.length).set(samples)
   try {
-    report(JSON.parse(read(wasm.tinyasr_session_push(session, pointer, samples.length))))
+    return action(pointer)
   } finally {
     wasm.tinyasr_dealloc(pointer, size)
   }
+}
+
+const hear = (samples) => withSamples(samples, (pointer) =>
+  report(JSON.parse(read(wasm.tinyasr_session_push(session, pointer, samples.length)))))
+
+// A whole recording, several times faster than live. Text goes out as it comes.
+const PIECE = 5 * 16000
+function transcribeRecording({ id, language, samples }) {
+  endSession()
+  const file = withLanguage(language, (code, error, size) => wasm.tinyasr_file_new(models, code, BEAM, error, size))
+  const drain = () => {
+    for (let words; (words = wasm.tinyasr_file_next(file));) {
+      postMessage({ type: 'text', id, text: joinWords(JSON.parse(read(words))), partial: '' })
+    }
+  }
+  for (let from = 0; from < samples.length; from += PIECE) {
+    const piece = samples.subarray(from, from + PIECE)
+    withSamples(piece, (pointer) => wasm.tinyasr_file_push(file, pointer, piece.length))
+    drain()
+  }
+  wasm.tinyasr_file_finish(file)
+  drain()
+  wasm.tinyasr_file_free(file)
+  postMessage({ type: 'done', id })
 }
 
 async function handle(message) {
@@ -175,6 +204,7 @@ async function handle(message) {
   }
   try {
     if (type === 'start') start(message)
+    else if (type === 'recording') transcribeRecording(message)
     else if (id !== sessionId) return // cancelled, or failed
     else if (type === 'audio') hear(message.samples)
     else if (type === 'finish') {

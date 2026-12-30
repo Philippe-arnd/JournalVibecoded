@@ -245,8 +245,10 @@ into the editor with a typewriter effect. The take itself is uploaded on its own
   16 kHz audio, `liveDictation.js` is what the app calls, `packs.js` maps languages to packs
   (`fr-de`: fr, de; `en-es-it-pt`: en, es, it). Only the pack of the chosen language is downloaded
   (~35 MB with the engine). `auto` has none: the engine must be told the language.
-- The server transcribes instead when the pack is not ready at "stop", when the engine fails or stalls
-  before any text, or when it heard nothing. Once some text is in the entry the server is not asked: it
+- When the live part gives no text (pack not ready at "stop", no sound from the microphone, engine
+  failed), the device transcribes the finished recording (`transcribeRecording`), then the server if
+  that fails too. A line under the player and `voice_transcribed` (`engine`, `live`, `after`) say why:
+  on 2026-12-30 every take of a real phone went to the server and nothing showed it. Once some text is in the entry the server is not asked: it
   would write it twice.
 - In the editor, final words are only ever added before a `[data-dictation]` mark, which shows the
   words that may still change and is never saved (`getHtml`). So edits made while dictating are kept.

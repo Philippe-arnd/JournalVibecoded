@@ -138,8 +138,9 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
     insertText(text) {
       const el = editorRef.current;
       if (!el) return;
-      el.focus();
+      // Before focus(): it puts the caret at the start of an editor that had none.
       const { selection, range } = getInsertionRange(el);
+      el.focus();
       range.deleteContents();
       const needsLeadingSpace = !!el.textContent && !/\s$/.test(el.textContent);
       const textNode = document.createTextNode(`${needsLeadingSpace ? ' ' : ''}${text}`);
@@ -210,8 +211,9 @@ const RichTextEditor = forwardRef(({ value, onChange, placeholder, voiceSlot, tr
       if (!el || !text) return Promise.resolve();
       let done;
       const finished = new Promise((resolve) => { done = resolve; });
-      el.focus();
+      // Before focus(): it puts the caret at the start of an editor that had none.
       const { selection, range } = getInsertionRange(el);
+      el.focus();
       range.deleteContents();
       const prefix = el.textContent && !/\s$/.test(el.textContent) ? ' ' : '';
       const textNode = document.createTextNode(prefix);

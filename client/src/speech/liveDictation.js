@@ -1,7 +1,7 @@
 // Live dictation: speech turned into text on the device, while the user speaks (engine.worker.js).
 // An option of this device (Settings), next to the recording itself, which is unchanged. It never
-// throws into the recording: when it cannot do the job, `finish()` says so and the caller sends the
-// recording to the server, as without it.
+// throws into the recording: when it cannot do the job, `finish()` says why. The caller then has the
+// recording itself transcribed on the device (`transcribeRecording`), else by the server.
 import captureUrl from './captureWorklet.js?worker&url'
 import { SPEECH_CACHE_PREFIX, packFor } from './packs'
 
@@ -11,6 +11,10 @@ const IDLE_MS = 2 * 60_000
 // After "stop", without any news from the engine for this long, the server takes over.
 const STALLED_MS = 15_000
 const FLUSH_MS = 500
+// How long a recording waits for the engine to be loaded before the server takes over.
+const READY_MS = 4000
+// Below this level nothing came from the microphone (its own noise is louder).
+const SILENCE = 0.0005
 
 export const isLiveDictationSupported = () =>
   typeof window !== 'undefined'
@@ -149,10 +153,17 @@ export function createLiveTake(language, onText) {
   let closed = false // no more events for the caller
   let error = null
   let heardText = false
+  let peak = 0
   let node = null
   let settle = null
   let stallTimer = null
 
+  // `reason`: why there is no text. Technical words only: it goes in the usage statistics.
+  const result = () => ({
+    ok: !error,
+    heardText,
+    reason: error || (heardText ? null : peak < SILENCE ? 'no sound' : 'nothing recognized'),
+  })
   const close = () => {
     if (closed) return
     closed = true
@@ -162,7 +173,7 @@ export function createLiveTake(language, onText) {
     context.close().catch(() => {})
     if (current === take) current = null
     restartIdleTimer()
-    settle?.({ ok: !error, heardText })
+    settle?.(result())
   }
   const watchStall = () => {
     clearTimeout(stallTimer)
@@ -193,6 +204,7 @@ export function createLiveTake(language, onText) {
       current = take
       const send = (samples) => {
         if (closed) return
+        for (const sample of samples) if (sample > peak) peak = sample
         if (ready) worker?.postMessage({ type: 'audio', id, samples }, [samples.buffer])
         else waiting.push(samples)
       }
@@ -201,7 +213,7 @@ export function createLiveTake(language, onText) {
         worker.postMessage({ type: 'start', id, language })
         ready = true
         waiting.splice(0).forEach(send)
-      }, (reason) => take.fail(reason.message))
+      }, (reason) => take.fail(`load: ${reason.message}`))
       try {
         await captureReady
         if (closed) return
@@ -209,15 +221,15 @@ export function createLiveTake(language, onText) {
         node.port.onmessage = ({ data }) => { if (data !== 'end') send(data) }
         context.createMediaStreamSource(stream).connect(node)
       } catch (reason) {
-        take.fail(String(reason?.message || reason))
+        take.fail(`capture: ${reason?.message || reason}`)
       }
     },
     /**
-     * The user stopped: resolves once the last words are in, `{ ok, heardText }`. A pack still being
-     * downloaded is not waited for: the server is faster.
+     * The user stopped: resolves once the last words are in, `{ ok, heardText, reason }`. A pack still
+     * being downloaded is not waited for.
      */
     async finish() {
-      if (closed) return { ok: false, heardText }
+      if (closed) return result()
       if (node) {
         await new Promise((resolve) => {
           const timer = setTimeout(resolve, FLUSH_MS)
@@ -234,7 +246,7 @@ export function createLiveTake(language, onText) {
       }
       if (closed || !ready) {
         if (!closed) take.fail('not ready')
-        return { ok: false, heardText }
+        return result()
       }
       return new Promise((resolve) => {
         settle = resolve
@@ -248,4 +260,53 @@ export function createLiveTake(language, onText) {
     },
   }
   return take
+}
+
+/**
+ * Transcribes a finished recording on the device. Resolves with the text (empty when no speech was
+ * found); rejects when the device cannot do it, or not soon enough.
+ */
+export async function transcribeRecording(blob, language) {
+  // At 16 kHz, this context resamples while decoding.
+  const decoder = new OfflineAudioContext(1, 1, 16000)
+  const audio = await decoder.decodeAudioData(await blob.arrayBuffer())
+  const samples = audio.getChannelData(0).slice()
+  await Promise.race([
+    prepareLiveDictation(language),
+    new Promise((_, reject) => { setTimeout(() => reject(new Error('not ready')), READY_MS) }),
+  ])
+  current?.fail('replaced')
+  return new Promise((resolve, reject) => {
+    const id = nextId
+    nextId += 1
+    const texts = []
+    let stallTimer
+    const watchStall = () => {
+      clearTimeout(stallTimer)
+      stallTimer = setTimeout(() => stopEngine('too slow'), STALLED_MS)
+    }
+    const end = () => {
+      clearTimeout(stallTimer)
+      if (current === job) current = null
+      restartIdleTimer()
+    }
+    const job = {
+      id,
+      fail(reason) {
+        end()
+        reject(new Error(reason))
+      },
+      receive(message) {
+        watchStall()
+        if (message.type === 'text') texts.push(message.text)
+        else if (message.type === 'done') {
+          end()
+          resolve(texts.filter(Boolean).join(' '))
+        }
+      },
+    }
+    current = job
+    watchStall()
+    worker.postMessage({ type: 'recording', id, language, samples }, [samples.buffer])
+  })
 }

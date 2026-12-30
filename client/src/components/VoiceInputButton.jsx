@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Mic, Square, Loader2, Play, Pause, RotateCcw } from 'lucide-react';
 import { transcribeAudio } from '../services/transcriptionService';
-import { createLiveTake, isLiveDictationOn, prepareLiveDictation } from '../speech/liveDictation';
+import { createLiveTake, isLiveDictationOn, prepareLiveDictation, transcribeRecording } from '../speech/liveDictation';
 import { getTranscriptionLanguage } from '../utils/transcriptionLanguage';
 import { lensTrack } from '../openlens';
 import { trackWork } from '../utils/pendingWork';
@@ -153,17 +153,35 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
 
         setStatus('transcribing');
         try {
-          const { ok, heardText } = (await liveResult) || {};
+          const { ok, heardText, reason } = (await liveResult) || {};
           if (heardText) {
             // Its text is in the entry: asking the server too would write it twice.
-            lensTrack('voice_transcribed', { engine: 'device' });
+            lensTrack('voice_transcribed', { engine: 'device', live: ok ? 'ok' : reason.slice(0, 80) });
             if (!ok) throw new Error("La dictée s'est interrompue. L'audio a été conservé.");
             return;
+          }
+          const failure = live ? { live: reason.slice(0, 80) } : {};
+          if (live) {
+            // The recording is sound even when the live part was not: same engine, after the fact.
+            try {
+              const text = await transcribeRecording(blob, language);
+              if (text) {
+                await onTranscript(text);
+                lensTrack('voice_transcribed', { engine: 'device', ...failure });
+                if (mountedRef.current) setErrorMessage(`Transcrit sur l'appareil, mais pas en direct (${reason}).`);
+                return;
+              }
+            } catch (error) {
+              failure.after = String(error.message).slice(0, 80);
+            }
           }
           const text = await transcribeAudio(blob, language);
           if (text) {
             await onTranscript(text);
-            lensTrack('voice_transcribed', { engine: 'server' });
+            lensTrack('voice_transcribed', { engine: 'server', ...failure });
+            if (live && mountedRef.current) {
+              setErrorMessage(`Transcrit par le serveur : la dictée sur l'appareil n'a pas marché (${failure.after || reason}).`);
+            }
           } else if (mountedRef.current) {
             setErrorMessage("Aucune parole n'a été reconnue, l'audio a été conservé.");
           }
