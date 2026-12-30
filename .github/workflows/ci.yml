@@ -116,7 +116,7 @@ jobs:
           echo "docker=$docker" >> "$GITHUB_OUTPUT"
 
   # docs/self-hosting.md in an empty folder: builds both images, installs from the archive of a
-  # release, moves a journal, restores a backup, signs in over HTTPS. No Resend or Whisper.
+  # release, moves a journal, restores a backup, signs in over HTTPS. No Resend.
   self-host:
     name: Self-hosting guide
     needs: changes

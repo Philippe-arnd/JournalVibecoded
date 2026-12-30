@@ -76,7 +76,7 @@ jobs:
     with:
       use-compose: true
       compose-env-content: |
-        COMPOSE_FILE=docker-compose.yml:docker-compose.app.yml
+        COMPOSE_FILE=docker-compose.app.yml
         POSTGRES_PASSWORD=password
         POSTGRES_APP_PASSWORD=app_password
         BETTER_AUTH_SECRET=test-secret-key-docker-ci-minimum-32-characters

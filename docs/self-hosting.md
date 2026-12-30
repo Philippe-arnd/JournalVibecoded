@@ -1,6 +1,6 @@
 # Host your own Journal
 
-You need a machine with Docker (Compose 2.24 or later) and OpenSSL, and about 1 GB of memory; 3 GB with dictation. No account anywhere else, nothing to build.
+You need a machine with Docker (Compose 2.24 or later) and OpenSSL, and about 1 GB of memory. No account anywhere else, nothing to build.
 
 No machine of your own, or a Postgres already? Go to [On a platform, or with your own Postgres](#on-a-platform-or-with-your-own-postgres).
 
@@ -76,7 +76,7 @@ Variables of the API, all required:
 | `BETTER_AUTH_SECRET` | `openssl rand -hex 32` |
 | `ENTRY_ENCRYPTION_KEY` | `openssl rand -base64 32`. **Keep a copy elsewhere**: nothing can be read without it |
 
-Set `WHISPER_URL` too: empty for no dictation, else the address of a [whisper-asr-webservice](https://github.com/ahmetoner/whisper-asr-webservice). Email uses the same variables as below.
+Email uses the same variables as below.
 
 You do not create the `app_user` role: the first start does, with the password in `DATABASE_URL`. If a setting is missing or wrong, the API stops at once and its log lists all of them.
 
@@ -91,16 +91,11 @@ You do not create the `app_user` role: the first start does, with the password i
 - Use the direct address, not a connection pooler, in `DATABASE_ADMIN_URL`. Both must name the same host for the role to be created for you; otherwise, create it yourself.
 - To check a backup, tell the script the name of the owner: `POSTGRES_USER=<owner> sh scripts/check-backup.sh <file>`.
 
-## Dictation (optional)
+## Dictation
 
-Without it the journal works, and voice notes can still be recorded and played. To have them transcribed on your server, in `.env`:
+Nothing to set up. Speech is turned into text in each person's browser, in French, English, Italian, Spanish or German. The first recording on a device downloads about 35 MB from your server, once.
 
-1. add `:docker-compose.yml` at the end of the `COMPOSE_FILE` line;
-2. set `WHISPER_URL=http://whisper:9000`.
-
-Then `docker compose up -d`. The first start downloads a model of about 500 MB.
-
-With or without it, each person can turn on live dictation in Settings (beta): speech is recognized in their own browser, in French, German, English, Spanish or Italian. The files come from your server, and nothing has to be set up.
+**If you had set up dictation on the server** (before 2026-12-30): it is gone. Remove `:docker-compose.yml` from the `COMPOSE_FILE` line of `.env`, and the `WHISPER_` lines, before upgrading. Then `docker compose up -d --remove-orphans` removes its container. The model's volume can go too: `docker volume ls` shows it, with a name that ends in `whisper_models`.
 
 ## Connect your tools (optional)
 

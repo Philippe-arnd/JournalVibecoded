@@ -42,8 +42,6 @@ assert.equal(saved.status, 200);
 const recording = Buffer.concat([Buffer.from([0, 9]), Buffer.from('audio/mp4'), Buffer.alloc(2_000_000, 7)]);
 const kept = await a('/api/entries/audio/2026-01-01/gratitude_audio', { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: recording });
 assert.equal(kept.status, 200);
-const dictated = await a('/api/transcribe', { method: 'POST', headers: { 'Content-Type': 'audio/mp4' }, body: 'x' });
-assert.equal(dictated.status, 501, 'without whisper, dictation says so');
 
 const source = await exported(a);
 assert.equal(source.days.length, 1);

@@ -1,6 +1,6 @@
 // OpenLens on the server (https://openlens.philapps.com): server errors, route
 // stats (per route template and status, never one event per request), runtime
-// health and outgoing calls (Resend, Whisper: host only), next to the browser
+// health and outgoing calls (Resend: host only), next to the browser
 // SDK's events (client/src/openlens.js).
 //
 // Config comes from the runtime environment: OPENLENS_HOST and OPENLENS_KEY,

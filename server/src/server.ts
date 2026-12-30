@@ -4,7 +4,6 @@ import { toNodeHandler } from "better-auth/node";
 import { auth } from "./auth";
 import archiveRouter from "./routes/archive";
 import entriesRouter from "./routes/entries";
-import transcribeRouter from "./routes/transcribe";
 import { lensRequests, lensErrors } from "./openlens";
 import { ALLOWED_ORIGINS } from "./origins";
 import { assertEncryptionConfigured } from "./crypto/entryCrypto";
@@ -86,9 +85,12 @@ app.get("/health", (req, res) => {
 app.all([/^\/api\/auth\/.*/, /^\/\.well-known\/oauth-.*/], toNodeHandler(auth));
 
 app.use("/api/entries", entriesRouter);
-// Raw audio body, parsed inside the router — express.json above only claims
-// application/json, so the recording passes through untouched.
-app.use("/api/transcribe", transcribeRouter);
+// Dictation happens in the browser since 2026-12-30. Older bundles still open somewhere call this:
+// on 501 they tell the user that there is no dictation and that the recording is kept. To remove
+// once they are gone.
+app.post("/api/transcribe", (_req, res) => {
+    res.status(501).json({ error: "Dictation happens in the app: update it" });
+});
 
 app.all(/.*/, (req, res) => {
     res.status(404).send("Not Found");
@@ -116,7 +118,7 @@ if (process.env.NODE_ENV !== "test") {
     // Deploys stop the old container with SIGTERM once the new one is healthy, but the proxy
     // keeps routing here until it sees it gone (src/lifecycle.ts). So: keep serving for
     // DRAIN_MS (/health stays 200: uptime probes would count a 503 as downtime), wait for the
-    // requests in flight (a transcription takes up to ~20s), then exit. The listener stays open
+    // requests in flight (a whole journal being exported, say), then exit. The listener stays open
     // until the process exits: closing it earlier refuses requests the proxy still sends.
     // 8s + 20s max, under a 30s stop timeout. Ctrl-C (SIGINT, local dev) skips the
     // drain; a second signal exits at once.
