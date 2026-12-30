@@ -41,7 +41,7 @@ export function waitForIdle(maxMs: number, pollMs = 100): Promise<void> {
 }
 
 // The container must get 30s after SIGTERM (stop_grace_period in docker-compose.app.yml). Drain (<= 9s) + in-flight wait
-// (a transcription takes up to ~20s) stay under it. A missing or invalid value
+// (20s) stay under it. A missing or invalid value
 // ("8s", "") falls back to the default rather than silently skipping the drain.
 const DEFAULT_DRAIN_MS = 8_000;
 export const MAX_DRAIN_MS = 9_000;

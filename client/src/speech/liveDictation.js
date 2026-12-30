@@ -1,10 +1,12 @@
-// Live dictation: speech turned into text on the device, while the user speaks (engine.worker.js).
-// An option of this device (Settings), next to the recording itself, which is unchanged. It never
-// throws into the recording: when it cannot do the job, `finish()` says why. The caller then has the
-// recording itself transcribed on the device (`transcribeRecording`), else by the server.
+// Dictation: speech turned into text on the device, while the user speaks (engine.worker.js). It
+// works next to the recording itself and never throws into it: when it cannot do the job, `finish()`
+// says why. The caller then has the finished recording transcribed, on the device too
+// (`transcribeRecording`). No server ever does it.
 import captureUrl from './captureWorklet.js?worker&url'
-import { SPEECH_CACHE_PREFIX, packFor } from './packs'
+import { packFor } from './packs'
 
+// 'on' once the user chose a language on this device, which downloads its pack. (The name dates
+// from when live dictation was an option.)
 const STORAGE_KEY = 'journal.transcription.live'
 // How this device gives its sound to the live part: 'shared' (the recording's own stream) or 'raw'
 // (a second one, without the browser's processing). Some phones give silence on one of them: a take
@@ -12,23 +14,31 @@ const STORAGE_KEY = 'journal.transcription.live'
 const MIC_KEY = 'journal.transcription.live.mic'
 // The engine keeps ~95 MB of memory: given back when unused for a while.
 const IDLE_MS = 2 * 60_000
-// After "stop", without any news from the engine for this long, the server takes over.
+// After "stop", without any news from the engine for this long, give up.
 const STALLED_MS = 15_000
 const FLUSH_MS = 500
-// How long a recording waits for the engine to be loaded before the server takes over.
-const READY_MS = 4000
+// A finished recording waits for its pack as long as the download moves.
+const DOWNLOAD_STALLED_MS = 30_000
 // Below this level nothing came from the microphone (its own noise is louder).
 const SILENCE = 0.0005
 
-export const isLiveDictationSupported = () =>
+export const isDictationSupported = () =>
   typeof window !== 'undefined'
   && ['Worker', 'WebAssembly', 'AudioContext', 'AudioWorkletNode', 'DecompressionStream', 'caches'].every((name) => name in window)
 
-export function isLiveDictationOn() {
+export function isDictationSetUp() {
   try {
-    return localStorage.getItem(STORAGE_KEY) === 'on' && isLiveDictationSupported()
+    return localStorage.getItem(STORAGE_KEY) === 'on' && isDictationSupported()
   } catch {
     return false
+  }
+}
+
+export function setUpDictation() {
+  try {
+    localStorage.setItem(STORAGE_KEY, 'on')
+  } catch {
+    // Not kept: asked again next time.
   }
 }
 
@@ -98,7 +108,7 @@ function onMessage({ data }) {
 }
 
 // Downloads (once) and loads what `language` needs. Safe to call often. `onProgress(bytes)`.
-export function prepareLiveDictation(language, onProgress) {
+export function prepareDictation(language, onProgress) {
   const pack = packFor(language)
   if (!pack) return Promise.reject(new Error('No pack for this language'))
   if (!worker) {
@@ -129,30 +139,12 @@ export function prepareLiveDictation(language, onProgress) {
   return load.promise
 }
 
-// Off: the downloaded files go too.
-export async function setLiveDictation(on) {
-  try {
-    if (on) localStorage.setItem(STORAGE_KEY, 'on')
-    else [STORAGE_KEY, MIC_KEY].forEach((key) => localStorage.removeItem(key))
-  } catch {
-    // Not kept; not worth surfacing.
-  }
-  if (on) return
-  stopEngine('turned off')
-  try {
-    const names = await caches.keys()
-    await Promise.all(names.filter((name) => name.startsWith(SPEECH_CACHE_PREFIX)).map((name) => caches.delete(name)))
-  } catch {
-    // Nothing was kept.
-  }
-}
-
 /**
- * One take. Null when live dictation is off or cannot serve this language.
+ * One take. Null when dictation is not set up on this device.
  * `onText({ text, partial })`: `text` is final and new; `partial` replaces the previous partial.
  */
 export function createLiveTake(language, onText) {
-  if (!isLiveDictationOn() || !packFor(language)) return null
+  if (!isDictationSetUp()) return null
   const id = nextId
   nextId += 1
   let waiting = [] // audio recorded before the engine was ready
@@ -224,7 +216,7 @@ export function createLiveTake(language, onText) {
         if (ready) worker?.postMessage({ type: 'audio', id, samples }, [samples.buffer])
         else waiting.push(samples)
       }
-      prepareLiveDictation(language).then(() => {
+      prepareDictation(language).then(() => {
         if (closed) return
         worker.postMessage({ type: 'start', id, language })
         ready = true
@@ -292,17 +284,27 @@ export function createLiveTake(language, onText) {
 
 /**
  * Transcribes a finished recording on the device. Resolves with the text (empty when no speech was
- * found); rejects when the device cannot do it, or not soon enough.
+ * found); rejects when the device cannot do it. `onProgress(bytes)`: its pack is being downloaded.
  */
-export async function transcribeRecording(blob, language) {
+export async function transcribeRecording(blob, language, onProgress) {
   // At 16 kHz, this context resamples while decoding.
   const decoder = new OfflineAudioContext(1, 1, 16000)
   const audio = await decoder.decodeAudioData(await blob.arrayBuffer())
   const samples = audio.getChannelData(0).slice()
-  await Promise.race([
-    prepareLiveDictation(language),
-    new Promise((_, reject) => { setTimeout(() => reject(new Error('not ready')), READY_MS) }),
-  ])
+  let downloadTimer
+  const watchDownload = () => {
+    clearTimeout(downloadTimer)
+    downloadTimer = setTimeout(() => stopEngine('download stalled'), DOWNLOAD_STALLED_MS)
+  }
+  watchDownload()
+  try {
+    await prepareDictation(language, (bytes) => {
+      watchDownload()
+      onProgress?.(bytes)
+    })
+  } finally {
+    clearTimeout(downloadTimer)
+  }
   current?.fail('replaced')
   return new Promise((resolve, reject) => {
     const id = nextId

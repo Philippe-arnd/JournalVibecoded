@@ -1,21 +1,17 @@
-// Kept in sync with SUPPORTED_LANGUAGES in server/src/routes/transcribe.ts.
-// 'auto' is offered but never the default: whisper detects from the first 30s
-// window only, and code-switching (French notes peppered with English tech terms)
-// flips it easily.
+// The languages the speech engine has a pack for (src/speech/packs.js).
 export const TRANSCRIPTION_LANGUAGES = [
   { code: 'fr', label: 'Français' },
   { code: 'en', label: 'English' },
   { code: 'it', label: 'Italiano' },
   { code: 'es', label: 'Español' },
   { code: 'de', label: 'Deutsch' },
-  { code: 'auto', label: 'Detect automatically' },
 ];
 
 const STORAGE_KEY = 'journal.transcription.language';
 
 // Read at record time rather than cached in component state, so changing the
 // preference in Settings takes effect on the next recording without any plumbing
-// between the modal and the cards.
+// between the modal and the cards. ('auto', offered until 2026-12, falls back to the browser's.)
 export function getTranscriptionLanguage() {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);

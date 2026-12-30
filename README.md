@@ -4,13 +4,13 @@
 [![Docker Validation](https://img.shields.io/github/actions/workflow/status/Philippe-arnd/JournalVibecoded/weekly-full-pipeline.yml?job=%F0%9F%90%B3+Docker+Validation&label=Docker+Validation)](https://github.com/Philippe-arnd/JournalVibecoded/actions/workflows/weekly-full-pipeline.yml)
 [![Latest Release](https://img.shields.io/github/v/tag/Philippe-arnd/JournalVibecoded?label=release&color=blue)](https://github.com/Philippe-arnd/JournalVibecoded/releases)
 
-A personal journaling PWA that makes daily reflection an easy habit: a guided 4-section flow (Professional, Personal, Learning, Gratitude), voice dictation transcribed by a self-hosted whisper, and entries encrypted at rest on the server. Live at [journal.philapps.com](https://journal.philapps.com).
+A personal journaling PWA that makes daily reflection an easy habit: a guided 4-section flow (Professional, Personal, Learning, Gratitude), voice dictation recognized on your own device, and entries encrypted at rest on the server. Live at [journal.philapps.com](https://journal.philapps.com).
 
 ## ✨ Features
 
 -   **Guided 4-step flow**, one card per section, auto-saved.
--   **Voice dictation**: the text appears a few seconds after you stop; the recording is kept with the entry and downloaded only when played. As an option (beta), it appears while you speak, recognized on your own device.
--   **Private**: transcription runs on our own server (no third-party AI); text and audio are encrypted at rest (AES-256-GCM) with a key the server holds, which protects a stolen copy and is not end-to-end encryption; usage statistics are anonymous, without cookies, and never include content.
+-   **Voice dictation**: the text appears while you speak, in French, English, Italian, Spanish or German. The recording is kept with the entry and downloaded only when played.
+-   **Private**: your voice is turned into text on your own device (no third-party AI); text and audio are encrypted at rest (AES-256-GCM) with a key the server holds, which protects a stolen copy and is not end-to-end encryption; usage statistics are anonymous, without cookies, and never include content.
 -   **Timeline, calendar and streaks**, with an encrypted local cache so the timeline shows at once.
 -   **Yours to take away**: export the whole journal, recordings included, as a ZIP readable without the app, and import it into any instance ([format](docs/journal-archive.md)). Delete your account and all its data from the settings.
 -   **Open to your own tools, if you want**: a documented [API](docs/api.md), an MCP server that claude.ai and other AI assistants connect to in a few clicks, and a [script that copies your text](docs/mirror.md) to your own folder every day. Off by default; everything they do is listed and can be undone.
@@ -20,7 +20,7 @@ A personal journaling PWA that makes daily reflection an easy habit: a guided 4-
 ## 🚫 What it does not do
 
 -   **No AI coach.** The "Insights" are a fixed library of short texts. The app analyses nothing you write.
--   **No end-to-end encryption.** The server holds the key, and needs the audio to transcribe it.
+-   **No end-to-end encryption.** The server holds the key.
 -   **No sharing, no offline writing, no reminders.**
 
 ## 🤝 What the maintainer commits to
@@ -61,7 +61,7 @@ No outside account is needed: email and dictation are optional, and HTTPS can co
 -   **Frontend**: React 19, Vite, Tailwind CSS 4.0, Framer Motion
 -   **Backend**: Node.js (Express), Better Auth, Drizzle ORM
 -   **Database**: PostgreSQL 19
--   **Speech-to-text**: self-hosted whisper (faster-whisper, CPU); live, in the browser: [TinyASR](https://github.com/dkaraush/tinyasr) (WebAssembly)
+-   **Speech-to-text**: in the browser, with [TinyASR](https://github.com/dkaraush/tinyasr) (WebAssembly)
 -   **Tools**: Docker, Vitest, VS Code
 
 ## 📄 License

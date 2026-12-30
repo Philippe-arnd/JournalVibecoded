@@ -4,9 +4,17 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import EntryCreationView from '../views/EntryCreationView'
 import { entryService } from '../services/entryService'
 import { uploadSectionAudio } from '../services/audioService'
-import { transcribeAudio } from '../services/transcriptionService'
+import { transcribeRecording } from '../speech/liveDictation'
 
-vi.mock('../services/transcriptionService', () => ({ transcribeAudio: vi.fn() }))
+// Text that comes once the recording is finished. As it is spoken: liveDictation.test.jsx.
+vi.mock('../speech/liveDictation', () => ({
+  isDictationSupported: () => true,
+  isDictationSetUp: () => true,
+  setUpDictation: vi.fn(),
+  prepareDictation: async () => {},
+  createLiveTake: () => ({ start() {}, cancel() {}, finish: async () => ({ ok: false, heardText: false, reason: 'not ready' }) }),
+  transcribeRecording: vi.fn(),
+}))
 vi.mock('../services/audioService', () => ({
   uploadSectionAudio: vi.fn(),
   loadSectionAudio: vi.fn(),
@@ -60,7 +68,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   save = vi.spyOn(entryService, 'saveEntry').mockImplementation(async (body) => ({ id: 'e1', ...body }))
   uploadSectionAudio.mockReset().mockResolvedValue()
-  transcribeAudio.mockReset()
+  transcribeRecording.mockReset()
   window.MediaRecorder = FakeRecorder
   Object.defineProperty(navigator, 'mediaDevices', {
     configurable: true,
@@ -75,23 +83,23 @@ it('shows an entry without the scripts an imported file could carry', () => {
 
 describe('voice transcripts', () => {
   it.each([['first card', 0], ['second card', 1]])('types the transcript on the %s', async (_name, swipes) => {
-    transcribeAudio.mockResolvedValue('one two three')
+    transcribeRecording.mockResolvedValue('one two three')
     open()
     for (let i = 0; i < swipes; i += 1) await swipeNext()
     await record()
-    expect(transcribeAudio).not.toHaveBeenCalled()
+    expect(transcribeRecording).not.toHaveBeenCalled()
     stop()
     await waitFor(() => expect(editor().textContent).toBe('one two three'))
-    expect(transcribeAudio).toHaveBeenCalledTimes(1) // the whole take, in one call
+    expect(transcribeRecording).toHaveBeenCalledTimes(1) // the whole take, in one call
   })
 
   it('puts a transcript that arrives after a swipe in the section it was recorded in', async () => {
     let answer
-    transcribeAudio.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    transcribeRecording.mockReturnValue(new Promise((resolve) => { answer = resolve }))
     open({ professional_recap: 'before' })
     await record()
     stop()
-    await waitFor(() => expect(transcribeAudio).toHaveBeenCalled())
+    await waitFor(() => expect(transcribeRecording).toHaveBeenCalled())
     await swipeNext()
     await act(async () => answer('a < b'))
     expect(editor().textContent).toBe('')
@@ -101,11 +109,11 @@ describe('voice transcripts', () => {
 
   it('saves a transcript that arrives after closing', async () => {
     let answer
-    transcribeAudio.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    transcribeRecording.mockReturnValue(new Promise((resolve) => { answer = resolve }))
     const view = open()
     await record()
     view.unmount() // still recording: the take is kept and transcribed
-    await waitFor(() => expect(transcribeAudio).toHaveBeenCalled())
+    await waitFor(() => expect(transcribeRecording).toHaveBeenCalled())
     await act(async () => answer('late words'))
     await waitFor(() => expect(savedText('professional_recap')).toBe('late words'))
     await waitFor(() => expect(handlers.onLateSave).toHaveBeenCalled())
@@ -114,7 +122,7 @@ describe('voice transcripts', () => {
 
   it('keeps the whole text when the card goes away while it is being revealed', async () => {
     const long = 'word '.repeat(400).trim()
-    transcribeAudio.mockResolvedValue(long)
+    transcribeRecording.mockResolvedValue(long)
     const view = open()
     await record()
     stop()

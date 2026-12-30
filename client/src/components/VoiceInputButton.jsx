@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Mic, Square, Loader2, Play, Pause, RotateCcw } from 'lucide-react';
-import { transcribeAudio } from '../services/transcriptionService';
-import { createLiveTake, isLiveDictationOn, prepareLiveDictation, transcribeRecording } from '../speech/liveDictation';
-import { getTranscriptionLanguage } from '../utils/transcriptionLanguage';
+import { Mic, Square, Loader2, Play, Pause, RotateCcw, ChevronDown } from 'lucide-react';
+import {
+  createLiveTake, isDictationSetUp, isDictationSupported, prepareDictation, setUpDictation, transcribeRecording,
+} from '../speech/liveDictation';
+import { DOWNLOAD_MB, downloadPercent } from '../speech/packs';
+import { TRANSCRIPTION_LANGUAGES, getTranscriptionLanguage, setTranscriptionLanguage } from '../utils/transcriptionLanguage';
 import { lensTrack } from '../openlens';
 import { trackWork } from '../utils/pendingWork';
 import { unlockAudioElement } from '../services/audioService';
 
 // Recording is capped at 60s client-side to keep audio payloads small
 // (stored encrypted, apart from the entry text, see services/audioService.js)
-// and to bound the work handed to the transcription service.
+// and to bound the work of the speech engine.
 const MAX_RECORDING_SECONDS = 60;
 const AUDIO_MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
 
@@ -34,13 +36,18 @@ function formatTime(seconds) {
 // `onAudioRecorded(blob)`: a new take; may reject if it could not be kept.
 // `onTranscript(text)`: also called after this button is gone (card swiped away, view closed), so
 // the text is never dropped.
-// `onLiveText({ text, partial })` / `onLiveEnd()`: live dictation (speech/liveDictation.js), also
+// `onLiveText({ text, partial })` / `onLiveEnd()`: dictation as it goes (speech/liveDictation.js), also
 // called after this button is gone.
 // `onBusyChange(bool)`: true once the recording is stopped and until its transcript is in.
 export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, onAudioRecorded, onTranscript, onLiveText, onLiveEnd, onBusyChange }) {
   const [status, setStatus] = useState('idle'); // idle | recording | processing | transcribing
   const [elapsed, setElapsed] = useState(0);
   const [errorMessage, setErrorMessage] = useState(null);
+  // First recording on this device: which language, before downloading its pack.
+  const [askingLanguage, setAskingLanguage] = useState(false);
+  const [language, setLanguage] = useState(getTranscriptionLanguage);
+  const [downloaded, setDownloaded] = useState(0); // bytes, while a take waits for the pack
+  const [failedTake, setFailedTake] = useState(null); // { blob, language }: "try again"
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -68,9 +75,9 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
   // Unmounted mid-transcription (card swiped away): don't leave the dots on.
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
 
-  // Live dictation: ready before the microphone is pressed.
+  // Ready before the microphone is pressed.
   useEffect(() => {
-    if (isLiveDictationOn()) prepareLiveDictation(getTranscriptionLanguage()).catch(() => {});
+    if (isDictationSetUp()) prepareDictation(getTranscriptionLanguage()).catch(() => {});
   }, []);
 
   const releaseResources = useCallback(() => {
@@ -110,11 +117,69 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
     }
   }, [audioSrc]);
 
+  // `live`: why the text did not come while speaking.
+  const transcribe = async (blob, takeLanguage, live) => {
+    setFailedTake(null);
+    setStatus('transcribing');
+    try {
+      let text;
+      try {
+        text = await transcribeRecording(blob, takeLanguage, (bytes) => {
+          if (mountedRef.current) setDownloaded(bytes);
+        });
+      } catch (error) {
+        const reason = String(error?.message || error).slice(0, 80);
+        lensTrack('voice_failed', { live, after: reason });
+        if (mountedRef.current) {
+          setFailedTake({ blob, language: takeLanguage });
+          setErrorMessage(`La transcription n'a pas marché (${reason}). L'audio a été conservé.`);
+        }
+        return;
+      }
+      if (text) {
+        await onTranscript(text);
+        lensTrack('voice_transcribed', { engine: 'device', live });
+      } else if (mountedRef.current) {
+        setErrorMessage("Aucune parole n'a été reconnue, l'audio a été conservé.");
+      }
+    } catch (error) {
+      if (mountedRef.current) setErrorMessage(error.message);
+    } finally {
+      if (mountedRef.current) {
+        setStatus('idle');
+        setElapsed(0);
+      }
+    }
+  };
+
+  const retryTranscription = () => {
+    setErrorMessage(null);
+    trackWork(transcribe(failedTake.blob, failedTake.language, 'retry'));
+  };
+
+  const pressMicrophone = () => {
+    if (isDictationSupported() && !isDictationSetUp()) {
+      setErrorMessage(null);
+      setLanguage(getTranscriptionLanguage());
+      setAskingLanguage(true);
+    } else startRecording();
+  };
+
+  // Recording starts at once: the text follows when the pack is there.
+  const confirmLanguage = () => {
+    setTranscriptionLanguage(language);
+    setUpDictation();
+    startRecording();
+  };
+
   const startRecording = async () => {
     setErrorMessage(null);
+    setFailedTake(null);
+    setDownloaded(0);
+    setAskingLanguage(false);
     if (audioRef.current) audioRef.current.pause();
-    const language = getTranscriptionLanguage();
-    const live = createLiveTake(language, onLiveText);
+    const takeLanguage = getTranscriptionLanguage();
+    const live = createLiveTake(takeLanguage, onLiveText);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
@@ -152,46 +217,19 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
         }
 
         setStatus('transcribing');
-        try {
-          const { ok, heardText, reason } = (await liveResult) || {};
-          if (heardText) {
-            // Its text is in the entry: asking the server too would write it twice.
-            lensTrack('voice_transcribed', { engine: 'device', live: ok ? 'ok' : reason.slice(0, 80) });
-            if (!ok) throw new Error("La dictée s'est interrompue. L'audio a été conservé.");
-            return;
-          }
-          const failure = live ? { live: reason.slice(0, 80) } : {};
-          if (live) {
-            // The recording is sound even when the live part was not: same engine, after the fact.
-            try {
-              const text = await transcribeRecording(blob, language);
-              if (text) {
-                await onTranscript(text);
-                lensTrack('voice_transcribed', { engine: 'device', ...failure });
-                if (mountedRef.current) setErrorMessage(`Transcrit sur l'appareil, mais pas en direct (${reason}).`);
-                return;
-              }
-            } catch (error) {
-              failure.after = String(error.message).slice(0, 80);
-            }
-          }
-          const text = await transcribeAudio(blob, language);
-          if (text) {
-            await onTranscript(text);
-            lensTrack('voice_transcribed', { engine: 'server', ...failure });
-            if (live && mountedRef.current) {
-              setErrorMessage(`Transcrit par le serveur : la dictée sur l'appareil n'a pas marché (${failure.after || reason}).`);
-            }
-          } else if (mountedRef.current) {
-            setErrorMessage("Aucune parole n'a été reconnue, l'audio a été conservé.");
-          }
-        } catch (error) {
-          if (mountedRef.current) setErrorMessage(error.message);
-        } finally {
-          if (mountedRef.current) {
-            setStatus('idle');
-            setElapsed(0);
-          }
+        const { ok, heardText, reason } = (await liveResult) || {};
+        if (live && !heardText) {
+          // The recording is sound even when the live part was not: same engine, after the fact.
+          await transcribe(blob, takeLanguage, reason.slice(0, 80));
+          return;
+        }
+        // Its text is in the entry already: transcribing the recording too would write it twice.
+        if (live) lensTrack('voice_transcribed', { engine: 'device', live: ok ? 'ok' : reason.slice(0, 80) });
+        if (mountedRef.current) {
+          if (live && !ok) setErrorMessage("La dictée s'est interrompue. L'audio a été conservé.");
+          else if (!isDictationSupported()) setErrorMessage("Ce navigateur ne sait pas transcrire. L'audio a été conservé.");
+          setStatus('idle');
+          setElapsed(0);
         }
       };
 
@@ -295,7 +333,7 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
   const micButton = (
     <button
       type="button"
-      onClick={startRecording}
+      onClick={pressMicrophone}
       data-feature="voice-input"
       aria-label="Enregistrer un vocal"
       title="Enregistrer un vocal"
@@ -311,13 +349,56 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
   // format buttons. Every other state — including an error worth reading — needs a full
   // row, claimed via basis-full since the toolbar is flex-wrap. Transcription language
   // lives in Settings: it is a set-once preference, not a per-recording decision.
-  const compact = status === 'idle' && !hasAudio && !errorMessage;
+  const compact = status === 'idle' && !hasAudio && !errorMessage && !askingLanguage;
 
   return (
     <div className={compact
       ? 'ml-auto flex items-center'
       : 'basis-full w-full flex flex-col gap-1.5 mt-2'}>
-      {status === 'idle' && !hasAudio && (
+      {status === 'idle' && askingLanguage && (
+        <div className="w-full flex flex-col p-4 rounded-2xl bg-journal-50 border border-journal-200">
+          <label htmlFor="dictation-language" className="text-sm font-semibold text-journal-900">
+            Dans quelle langue parles-tu ?
+          </label>
+          <div className="relative mt-2">
+            <select
+              id="dictation-language"
+              value={language}
+              onChange={(event) => setLanguage(event.target.value)}
+              className="w-full min-h-[48px] appearance-none pl-4 pr-10 rounded-xl bg-white border border-journal-200
+                text-base text-journal-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-journal-500/40"
+            >
+              {TRANSCRIPTION_LANGUAGES.map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
+            </select>
+            <ChevronDown
+              size={16}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-journal-500 pointer-events-none"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={confirmLanguage}
+            data-feature="voice-input"
+            className="mt-3 w-full min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-journal-900
+              hover:bg-journal-800 text-white text-sm font-semibold touch-manipulation active:scale-[0.98] transition-all"
+          >
+            <Mic size={16} /> Commencer à parler
+          </button>
+          <p className="mt-3 text-xs text-center text-journal-500 leading-relaxed">
+            Transcrit sur ton appareil : {DOWNLOAD_MB} Mo à télécharger, une seule fois.
+          </p>
+          <button
+            type="button"
+            onClick={startRecording}
+            className="self-center min-h-[44px] px-4 text-xs font-medium text-journal-800 underline underline-offset-4
+              decoration-journal-200 hover:decoration-journal-500 touch-manipulation transition-colors"
+          >
+            Enregistrer sans transcrire
+          </button>
+        </div>
+      )}
+
+      {status === 'idle' && !hasAudio && !askingLanguage && (
         compact ? micButton : <div className="flex justify-end">{micButton}</div>
       )}
 
@@ -360,12 +441,16 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
           bg-journal-100 border border-journal-200">
           <Loader2 size={17} className="animate-spin text-journal-500 shrink-0" />
           <span className="text-sm font-semibold text-journal-800">
-            {status === 'processing' ? 'Enregistrement…' : 'Transcription…'}
+            {status === 'processing'
+              ? 'Enregistrement…'
+              : downloaded > 0
+                ? `Téléchargement de la langue… ${downloadPercent(downloaded)} %`
+                : 'Transcription…'}
           </span>
         </div>
       )}
 
-      {status === 'idle' && hasAudio && (
+      {status === 'idle' && hasAudio && !askingLanguage && (
         <div className="w-full flex items-center gap-1.5 min-h-[48px] px-2 rounded-2xl
           bg-journal-100 border border-journal-200">
           <button
@@ -403,7 +488,7 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
           {/* Re-recording replaces the take; there is deliberately no delete action. */}
           <button
             type="button"
-            onClick={startRecording}
+            onClick={pressMicrophone}
             aria-label="Réenregistrer"
             title="Réenregistrer"
             className="group shrink-0 flex items-center justify-center h-11 w-11
@@ -434,6 +519,16 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
 
       {errorMessage && (
         <span className="text-xs text-journal-accent leading-snug px-1">{errorMessage}</span>
+      )}
+      {status === 'idle' && failedTake && !askingLanguage && (
+        <button
+          type="button"
+          onClick={retryTranscription}
+          className="self-start min-h-[44px] px-4 rounded-lg bg-journal-100 hover:bg-journal-200 text-sm
+            font-medium text-journal-900 touch-manipulation transition-colors"
+        >
+          Réessayer la transcription
+        </button>
       )}
     </div>
   );

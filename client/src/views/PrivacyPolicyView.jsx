@@ -19,7 +19,7 @@ const External = ({ href, children }) => (
 );
 
 // What the app really does, in plain words. Keep it in step with openlens.js (browser and server),
-// auth.ts, entryCrypto.ts, transcribe.ts and the backup schedule.
+// auth.ts, entryCrypto.ts, client/src/speech/ and the backup schedule.
 export default function PrivacyPolicyView({ hostname = window.location.hostname, analytics = analyticsConfigured }) {
   // Facts about hosting and commitments hold for the maintainer's own instance only.
   const hosted = isHostedByMaintainer(hostname);
@@ -55,7 +55,7 @@ export default function PrivacyPolicyView({ hostname = window.location.hostname,
               </li>
               <li>
                 <Strong>In your browser:</Strong> the sign-in cookies, your voice settings, the app&apos;s own
-                files (with live dictation, a language pack too), and an encrypted copy of your timeline so that it opens at once. That copy is erased when you
+                files (with a language pack once you dictate), and an encrypted copy of your timeline so that it opens at once. That copy is erased when you
                 sign out. Nothing for tracking.
               </li>
             </List>
@@ -74,14 +74,8 @@ export default function PrivacyPolicyView({ hostname = window.location.hostname,
                   : 'The app has no admin page, script or log that shows them. Any further commitment is up to the person who hosts this instance.'}
               </li>
               <li>
-                Voice notes are transcribed by a speech-to-text engine that runs on
-                {hosted ? ' our own server' : ' a server chosen by the person who hosts this instance'}. The app
-                sends them to no speech or AI company.
-              </li>
-              <li>
-                With live dictation (Settings, off by default), your words are recognized on your own device
-                instead. The recording is still stored with your entry, and the engine above transcribes it when
-                your device cannot.
+                Your voice is turned into text on your own device: the app sends it to no speech or AI company, and
+                no server transcribes it. The recording itself is stored with your entry, so that you can listen to it again.
               </li>
             </List>
           </Section>

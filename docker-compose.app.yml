@@ -1,6 +1,5 @@
 # The whole app (Postgres, API, web client) for a self-hosted instance, local runs and CI:
 #   sh scripts/setup.sh && docker compose up -d --build     (docs/self-hosting.md)
-# docker-compose.yml adds dictation (whisper): COMPOSE_FILE in .env.
 # On a platform, or with your own Postgres, use the two images alone (docs/self-hosting.md): keep
 # the environment below in step with that page.
 services:
@@ -59,9 +58,6 @@ services:
       - EMAIL_FROM=${EMAIL_FROM:-}
       - FIRST_USER_EMAIL=${FIRST_USER_EMAIL:-}
       - FIRST_USER_PASSWORD=${FIRST_USER_PASSWORD:-}
-      # Empty: no dictation
-      - WHISPER_URL=${WHISPER_URL:-}
-      - WHISPER_LANGUAGE=${WHISPER_LANGUAGE:-fr}
       - PORT=3000
       # OpenLens server SDK (server/src/openlens.ts): defaults to the browser's host and key
       - OPENLENS_HOST=${OPENLENS_HOST:-${VITE_OPENLENS_HOST:-}}

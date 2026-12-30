@@ -1,4 +1,4 @@
-Speech recognition for live dictation, unmodified:
+Speech recognition for dictation, unmodified:
 
 - tinyasr*.wasm and the language packs (*.tzf.gz): TinyASR, Apache License 2.0 (LICENSE).
   https://github.com/dkaraush/tinyasr at commit c2e03f26442ab2e4b9e14c3919a85eede2f86d84

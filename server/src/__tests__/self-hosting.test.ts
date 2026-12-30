@@ -1,5 +1,5 @@
 // What an instance needs, or can do without: email through any SMTP server, accounts made on the
-// command line when there is none, dictation only where whisper runs, and backups that restore.
+// command line when there is none, and backups that restore.
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { execFile } from 'child_process';
 import path from 'path';
@@ -70,11 +70,11 @@ describe('with an SMTP server', () => {
     }, 20_000);
 });
 
-describe('without email or whisper', () => {
+describe('without email', () => {
     let a: Instance;
     beforeAll(async () => {
         vi.spyOn(console, 'log').mockImplementation(() => {});
-        a = await startInstance({ SMTP_HOST: '', RESEND_API_KEY: '', WHISPER_URL: '' });
+        a = await startInstance({ SMTP_HOST: '', RESEND_API_KEY: '' });
     }, 60_000);
     afterAll(() => a?.stop());
 
@@ -86,7 +86,7 @@ describe('without email or whisper', () => {
         expect((await a.pg.query('SELECT 1 FROM "user"')).rows).toEqual([]);
     });
 
-    it('creates accounts and resets passwords on the command line, and says dictation is off', async () => {
+    it('creates accounts and resets passwords on the command line', async () => {
         const env = { DATABASE_URL: a.url, DATABASE_ADMIN_URL: a.url };
         const password = async (command: string) => {
             const { code, out } = await script('user', [command, 'Admin@example.com'], env);
@@ -95,11 +95,7 @@ describe('without email or whisper', () => {
         };
         const signIn = (secret: string) => a.post('/sign-in/email', { email: 'admin@example.com', password: secret });
         const first = await password('create');
-        const signedIn = await signIn(first);
-        expect(signedIn.status).toBe(200);
-        const Cookie = signedIn.headers.getSetCookie()[0].split(';')[0];
-        const dictation = await fetch(`${a.origin}/api/transcribe`, { method: 'POST', headers: { Cookie, 'Content-Type': 'audio/webm' }, body: 'x' });
-        expect(dictation.status).toBe(501);
+        expect((await signIn(first)).status).toBe(200);
 
         expect((await script('user', ['create', 'admin@example.com'], env)).code).toBe(1);
         const second = await password('reset-password');

@@ -151,7 +151,7 @@ export default function LandingView() {
             <FeatureCard 
               icon={<Mic className="text-purple-500" />}
               title="Speak Instead of Typing"
-              desc="Dictate each section. The text appears a few seconds after you stop, and the recording stays with your entry so you can listen to it again."
+              desc="Dictate each section. The text appears while you speak, recognized on your own device, and the recording stays with your entry so you can listen to it again."
             />
             <FeatureCard 
               icon={<Lock className="text-teal-600" />}

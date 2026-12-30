@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**Journal App** - A full-stack personal journaling PWA with a guided 4-section entry flow (Professional, Personal, Learning, Gratitude), voice dictation transcribed by a self-hosted whisper, and server-side encryption at rest. Built with React 19, Node.js/Express, PostgreSQL. There is no LLM/AI provider: the "insights" are a curated static library (`client/src/data/insights.ts`).
+**Journal App** - A full-stack personal journaling PWA with a guided 4-section entry flow (Professional, Personal, Learning, Gratitude), voice dictation recognized on the user's device, and server-side encryption at rest. Built with React 19, Node.js/Express, PostgreSQL. There is no LLM/AI provider: the "insights" are a curated static library (`client/src/data/insights.ts`).
 
 **History**: the original B-MAD planning documents (PRD, architecture, UX spec, epics, January 2026) are archived in `docs/archive/bmad-output/`. They describe the first plan (Supabase, AI coaching) and are no longer authoritative: this file and the code are.
 
@@ -17,7 +17,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ├── scripts/             # Infrastructure validation (Deployment scripts)
 ├── examples/week/       # A small front-end on the public API, served by the sandbox
 ├── docs/                # Self-hosting guide, API guide, mirror, archive format, incident notes, archived B-MAD planning docs
-├── docker-compose.yml   # Dictation: whisper (what our Coolify deploys as a compose app: any change restarts it)
 ├── docker-compose.app.yml # Postgres + API + client: self-hosting, local runs and CI
 ├── docker-compose.image.yml # Published images instead of a build (used when server/Dockerfile is not there)
 ├── docker-compose.caddy.yml # HTTPS (setup.sh --with-https)
@@ -142,9 +141,7 @@ Hot-reload development: [CONTRIBUTING.md](CONTRIBUTING.md). Running the app: [do
 - This replaces pagination: the calendar, the streak and the insights all need the whole
   history, and without audio an entry is a few KB.
 
-**transcriptionService.js**
-- `transcribeAudio(blob)` - POST a raw recording to `/api/transcribe`, returns the text
-- Live dictation, on the device: `src/speech/`, see *Voice Notes & Transcription*
+Dictation has no service: it runs on the device (`src/speech/`), see *Voice Notes & Transcription*.
 
 ### Server API Endpoints
 
@@ -167,18 +164,17 @@ Hot-reload development: [CONTRIBUTING.md](CONTRIBUTING.md). Running the app: [do
 - `PUT /api/archive/days/:date` - Import one day, whole or not at all
 - `POST /api/archive/milestones` - Import milestones
 
-**Transcription** (auth-protected)
-- `POST /api/transcribe` - Raw audio body (`audio/*`), returns `{ text }`
+**Transcription**: none. `POST /api/transcribe` only answers 501 to bundles from before 2026-12-30
+(they then say that the recording is kept); remove it once they are gone
 
 ### Voice Notes & Transcription
 
-Recording uses `MediaRecorder` (60s cap, 32kbps opus), and transcription runs on a
-self-hosted whisper container — **not** the browser's Web Speech API, which is absent
-on Firefox and unreliable on Chrome Android (see #209).
+Recording uses `MediaRecorder` (60s cap, 32kbps opus). Speech is recognized on the device, by an
+engine we ship — **not** the browser's Web Speech API, which is absent on Firefox, unreliable on
+Chrome Android (see #209) and sends the voice to the browser's maker.
 
-Flow: `VoiceInputButton` records → `POST /api/transcribe` → the Express route forwards
-the audio to the `whisper` container over the internal Docker network → text is inserted
-into the editor with a typewriter effect. The take itself is uploaded on its own, right away.
+Flow: `VoiceInputButton` records, and the text is written while the user speaks (`src/speech/`,
+below). The take itself is uploaded on its own, right after "stop".
 
 **Audio storage** (`entry_audio` table, `services/audioService.js`, `utils/audioFormat.js`):
 - One row per (user, day, section), binary (`bytea`), keyed by date so a take can be saved
@@ -193,20 +189,13 @@ into the editor with a typewriter effect. The take itself is uploaded on its own
   boot migration; `POST /api/entries` still accepts those fields from older bundles and moves
   them the same way.
 
-- The whisper container has **no auth of its own** and is never exposed publicly. The
-  authenticated `/api/transcribe` route is the only way in, and it rate-limits per user
-  because transcription is CPU-bound.
-- Audio reaches the server in clear over HTTPS (whisper needs it anyway) and is encrypted
-  at rest by the server. Nothing leaves Phil's infra.
-- The language comes from the client (`?language=`), validated server-side against a
-  fixed allowlist (`fr`, `en`, `it`, `es`, `de`, plus `auto`). `auto` omits the parameter
-  so whisper detects — offered but never the default, since detection reads only the
-  first 30s window and code-switching flips it.
-- The preference lives in Settings (`SettingsModal` in `HomeView.jsx`), not on the card:
-  it is set once, not chosen per recording. `utils/transcriptionLanguage.js` owns the
+- The language is asked once, at the first recording on a device (the browser's is preselected),
+  because it decides which pack is downloaded. Recording starts at once and the text follows. It is
+  then changed in Settings (`SettingsModal` in `HomeView.jsx`), not on the card. `utils/transcriptionLanguage.js` owns the
   `localStorage` key, seeded from `navigator.language`. `VoiceInputButton` reads it at
   record time rather than caching it, so a change in Settings applies to the next
-  recording with no plumbing between the two.
+  recording with no plumbing between the two. `DictationStatus` under it says whether this device
+  is ready, and downloads the new pack when the language changes.
 - `VoiceInputButton` renders into the format toolbar (`voiceSlot`). Idle, it is a
   discreet icon button at the end of the row; every other state claims a full wrapped
   line via `basis-full` (the toolbar is `flex-wrap`), because a player never fits beside
@@ -215,44 +204,26 @@ into the editor with a typewriter effect. The take itself is uploaded on its own
   replaces the take; there is deliberately no delete action.
 - Touch targets are 44px minimum throughout, and the language `<select>` is 16px: Safari
   iOS auto-zooms the page when a smaller form control takes focus.
-- Whisper hallucinates stock subtitle credits ("Sous-titres réalisés par la communauté
-  d'Amara.org") on silence or noise, usually when the recording runs on after the speaker
-  stops. Two layers: the VAD filter (`chunking_strategy=auto`) drops silence before decoding,
-  and `stripHallucinatedTrailers()` in the route removes known phrases from the *end* of
-  the text only. Add new phrases to `HALLUCINATED_TRAILERS` as they show up.
-- A recording is transcribed in one go after "stop". Transcribing it by segments while recording
-  was tried in 2026-12 and removed: every call costs ~3s whatever its length (measured in prod: 1.3s
-  of audio in 3.4s), notes usually last ~30s, and cutting takes context away from whisper.
-- The API calls whisper's OpenAI-compatible `/v1/audio/transcriptions`, never the legacy `/asr`:
-  `/asr` takes its parameters in the query string and whisper's access log prints every URL, so
-  the prompt (text already transcribed, no longer sent) landed in clear in the container logs (until 2026-12).
-  Every parameter now goes in the multipart body; nothing transcript-related may go in a URL.
-- Beam size stays at whisper's default (5): smaller is faster but less accurate (Phil's call,
-  2026-12). `ASR_CPU_THREADS` matches the container's 3-CPU limit.
-- The model (`WHISPER_MODEL`, default `small`) is a speed/quality trade-off on a CPU-only
-  host. On 4 vCPU, `small` runs ~3x realtime: a 20s note transcribes in ~7s, a full 60s
-  note in ~20s. `base` is ~2x faster with noticeably more errors in French; `medium` is
-  ~3x slower and tight on RAM.
-- First boot downloads the model (~500MB) into the `whisper_models` volume, hence the
-  600s `start_period`. The API deliberately does **not** `depends_on` whisper: it boots
-  immediately and `/api/transcribe` returns 502 until the model is ready.
+- History: until 2026-12-30 a whisper container transcribed the recording after "stop" (~7s for 20s
+  of audio on 4 vCPU). TinyASR replaced it: better text, at once, and no 2 GB container. Do not bring
+  back transcription by segments sent to a server: tried in 2026-12, a fixed ~3s cost per call.
 
-**Live dictation** (`client/src/speech/`, `client/speech/`; beta, off by default, per device):
-- Settings → Voice → "Live dictation" recognizes speech in the browser with TinyASR (WebAssembly,
-  Apache-2.0) and writes the text while the user speaks. The recording is made, uploaded and kept
-  exactly as without it.
+**Speech engine** (`client/src/speech/`, `client/speech/`):
+- TinyASR (WebAssembly, Apache-2.0) recognizes speech in the browser. The recording is made,
+  uploaded and kept whatever happens to it.
 - `engine.worker.js` downloads and runs the engine, `captureWorklet.js` turns the microphone into
   16 kHz audio, `liveDictation.js` is what the app calls, `packs.js` maps languages to packs
   (`fr-de`: fr, de; `en-es-it-pt`: en, es, it). Only the pack of the chosen language is downloaded
-  (~35 MB with the engine). `auto` has none: the engine must be told the language.
+  (~35 MB with the engine). The engine must be told the language: there is no automatic detection.
 - When the live part gives no text (pack not ready at "stop", no sound from the microphone, engine
-  failed), the device transcribes the finished recording (`transcribeRecording`), then the server if
-  that fails too. A line under the player and `voice_transcribed` (`engine`, `live`, `after`) say why:
-  on 2026-12-30 every take of a real phone went to the server and nothing showed it. Once some text is in the entry the server is not asked: it
-  would write it twice.
+  failed), the device transcribes the finished recording (`transcribeRecording`), waiting for the
+  download as long as it moves. If that fails too, a message and a "try again" button show under the
+  player. `voice_transcribed` and `voice_failed` (`live`, `after`) say why: look at them first when
+  someone reports a problem, since nothing else does. Once some text is in the entry the recording is
+  not transcribed: it would write it twice.
 - In the editor, final words are only ever added before a `[data-dictation]` mark, which shows the
   words that may still change and is never saved (`getHtml`). So edits made while dictating are kept.
-- Not a return of transcription by segments (above): one continuous stream, which the engine re-reads
+- One continuous stream, not segments: the engine re-reads it
   with context at each pause.
 - The AudioContext is created once the microphone is open: created before, it got silence on a real
   Android phone. A take without sound makes the next one use a second microphone stream without the
@@ -426,7 +397,7 @@ npm run --prefix server test:rls  # Test Row-Level Security policies
 ```
 
 **Infrastructure Validation** (`scripts/validate-deployment.ts`):
-- Verifies the compose files open no port to other machines and `docker-compose.yml` holds no app service
+- Verifies the compose files open no port to other machines
 - Checks that `docker-compose.override.yml` is git-ignored
 - Validates Service Worker correctly bypasses `/api` routes
 - Ensures `.env.example` keys are consistent
@@ -560,9 +531,6 @@ DATABASE_ADMIN_URL=postgresql://postgres:password@localhost:5432/journal
 BETTER_AUTH_SECRET=your-secret-key-min-32-chars
 ENTRY_ENCRYPTION_KEY=<32 bytes, base64>
 RESEND_API_KEY=re_...
-WHISPER_URL=http://whisper:9000
-WHISPER_MODEL=small
-WHISPER_LANGUAGE=fr
 ```
 
 **Client `.env.local`** (for direct client testing):
@@ -607,7 +575,7 @@ tests in CI). The API sets its own headers (`server/src/server.ts`). `sw.js` cac
 (assets cache-first, pages network-first with the cached shell as offline fallback).
 
 **Critical Deployment Rules**:
-1. **Port Mapping**: Never use fixed host port mappings (e.g., `3000:3000`) in `docker-compose.yml`. Coolify manages routing internally. Use `docker-compose.override.yml` (git-ignored) for local development only.
+1. **Port Mapping**: Never use fixed host port mappings (e.g., `3000:3000`) in `docker-compose.app.yml`: bind them to `127.0.0.1`. Production does not use the compose files. Use `docker-compose.override.yml` (git-ignored) for local development only.
 2. **HTTPS Enforcement**: All FQDNs in Coolify must start with `https://`. Better Auth requires HTTPS for secure session cookies.
 3. **Proxy Trust**: Express is configured with `app.set('trust proxy', true)` to correctly detect HTTPS behind Coolify's reverse proxy.
 4. **Service Worker**: `sw.js` bypasses all `/api` routes. Intercepting API calls breaks authentication, especially during SSL certificate updates.
@@ -618,18 +586,13 @@ tests in CI). The API sets its own headers (`server/src/server.ts`). `sw.js` cac
 - Coolify handles containerization, build, and service restart
 - Environment variables on VPS managed through Coolify dashboard
 
-**Coolify layout** (project Journal: one database, three apps):
+**Coolify layout** (project Journal: one database, two apps):
 - **journal-postgres-19** (standalone PostgreSQL 19 resource since 2026-12-19, uuid
   `legueq40tq5bvjxwrd5eyllw`, not public; the 17 one, `journal-postgres`, was deleted the same day). Database `journal`; `postgres` is the admin (`DATABASE_ADMIN_URL`), `app_user` the
   restricted runtime role (`DATABASE_URL`, NOSUPERUSER/NOBYPASSRLS). Host = the resource uuid on
   the `coolify` network. App deploys never restart it. Moved out of the compose app 2026-12-19.
-- **Compose app** (`docker-compose.yml`): whisper only. "Connect to predefined network" is on, so
-  it also joins the shared `coolify` network as `whisper`; watch path `docker-compose.yml`. No
-  domains. (Its old `db` volume is the pre-move copy, unused.)
 - **journal-api** (Dockerfile, base directory `/server`, port 3000, health check `/health`,
-  network alias `journal-api`, domain `https://api.journal.philapps.com`). `WHISPER_URL`
-  defaults to `http://whisper:9000`. Caveat: that name is shared by every app on the `coolify`
-  network; a new app exposing a `whisper` service there would make it ambiguous.
+  network alias `journal-api`, domain `https://api.journal.philapps.com`).
 - **journal-web** (Dockerfile, base directory `/client`, port 80, health check `/`, domain
   `https://journal.philapps.com`). `VITE_*` variables are build-time.
 - Health checks enabled on both apps = rolling updates: the new container must be healthy
@@ -651,7 +614,7 @@ tests in CI). The API sets its own headers (`server/src/server.ts`). `sw.js` cac
 
 **Before Merging to Main**:
 - Ensure all tests pass: `npm run test:all`
-- Run infrastructure validation: `npm run test:infra` (no fixed ports, infra-only docker-compose.yml)
+- Run infrastructure validation: `npm run test:infra` (no fixed ports)
 - Test RLS policies: `npm run --prefix server test:rls`
 - Code is automatically deployed to production on merge
 
@@ -673,7 +636,7 @@ old bundles open (and cached by the service worker) for days. So:
   per deploy, coollabsio/coolify#8627). The API (`src/server.ts`, `src/lifecycle.ts`) serves
   `SHUTDOWN_DRAIN_MS` (8s, capped at 9s, invalid values fall back to 8s) more with
   `Connection: close` (`/health` stays 200: uptime probes would count a 503 as downtime), then
-  waits for open requests (transcriptions, up to 20s more; 28s total, under Coolify's 30s kill;
+  waits for open requests (up to 20s more; 28s total, under Coolify's 30s kill;
   CMD uses `exec` so node gets the signal) and exits. The listener stays open until the process
   exits: closing it earlier refuses requests Traefik still sends (502). `keepAliveTimeout` is
   95s, above Traefik's 90s idle timeout, so Traefik never reuses a socket Node just closed. The web container
@@ -697,7 +660,7 @@ Before proposing changes or merging code:
 3. Run local security checks if modifying sensitive areas (auth, encryption, database):
    - Secret detection: `docker run -v $(pwd):/path zricethezav/gitleaks:latest detect --source=/path`
    - SAST scan: `docker run --rm -v $(pwd):/src semgrep/semgrep semgrep --config=auto /src`
-4. Verify Docker deployment impact and `docker-compose.yml` compliance
+4. Verify Docker deployment impact and `docker-compose.app.yml` compliance
 5. Ensure `.env.example` remains updated with any new variables
 6. Maintain `app.set('trust proxy', true)` and Service Worker API bypass in any infrastructure changes
 7. Check bundle size impact if adding new client dependencies: `cd client && npm run build`
@@ -715,7 +678,7 @@ The client reports usage to OpenLens (`client/src/openlens.js`, https://openlens
 - Build-time config: `VITE_OPENLENS_HOST` and `VITE_OPENLENS_KEY` (a public capture key). Without them the SDK is not loaded.
 - The browser SDK is initialised by `client/src/openlens.js` itself (no `data-key`), so that its `traceparent` wrapper covers calls to the `VITE_API_URL` origin. The CORS still allows `x-openlens-session`, which older bundles send.
 - Source maps: Vite builds them `hidden` (no `sourceMappingURL`); `client/Dockerfile` moves them to `/openlens-sourcemaps` (never served by nginx) with `RELEASE` and `HOST`, and `client/openlens-sourcemaps.sh` (nginx `/docker-entrypoint.d/`) uploads them at container start when `OPENLENS_SOURCEMAP_TOKEN` (OpenLens API token, write scope) is set in Coolify. Never serve the maps.
-- Server side (`server/src/openlens.ts`, SDK `@openlens-obs/node` from npm, an ES module loaded through `require(esm)`): route stats, runtime health, outgoing calls per host (Resend, Whisper) and server errors. `OPENLENS_HOST` / `OPENLENS_KEY` at runtime, defaulting to the `VITE_` values; off under tests. A route that catches its own error and answers 5xx must call `lensCapture(error, req)`. Release = first 7 chars of `SOURCE_COMMIT`, as in the browser. To update the SDK, bump `@openlens-obs/node` (Renovate does it).
+- Server side (`server/src/openlens.ts`, SDK `@openlens-obs/node` from npm, an ES module loaded through `require(esm)`): route stats, runtime health, outgoing calls per host (Resend) and server errors. `OPENLENS_HOST` / `OPENLENS_KEY` at runtime, defaulting to the `VITE_` values; off under tests. A route that catches its own error and answers 5xx must call `lensCapture(error, req)`. Release = first 7 chars of `SOURCE_COMMIT`, as in the browser. To update the SDK, bump `@openlens-obs/node` (Renovate does it).
 
 ## Database backups (automatic)
 
@@ -779,7 +742,7 @@ applied. Hence the versioned migrations (`src/scripts/migrate.ts`, since 2026-12
 - **Docker is recommended**: Local setup is complex; use Docker for consistent environment with automatic seeding
 - **Admin URL for migrations**: `DATABASE_ADMIN_URL` (superuser) needed for schema changes; `DATABASE_URL` (restricted) used by app
 - **Production is automatic**: Merging to main automatically deploys; always test thoroughly before pushing
-- **Never modify docker-compose.yml port mappings**: Port mappings break Coolify routing. Use `docker-compose.override.yml` for local development only
+- **No port open to other machines in docker-compose.app.yml**: Use `docker-compose.override.yml` for local development only
 - **Origin consistency matters**: Use `http://localhost:5173` to avoid Better Auth cookie/origin issues
 - **Renovate runs npm `<12`** (`constraints` in `renovate.json`): npm 12 refuses registry tarballs with `bundleDependencies` (`@tailwindcss/oxide-wasm32-wasi`) in `--package-lock-only`, so Tailwind lockfile updates fail with `EALLOWREMOTE` (npm/cli#9800). Remove it once npm/cli#9819 ships; never use `allow-remote=all`.
 - **`.trivyignore` is empty on purpose** (2026-12-19): add an entry only for a finding checked to be unexploitable, with the reason.

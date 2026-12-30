@@ -13,27 +13,14 @@ function checkFileExists(filePath: string) {
 }
 
 function validateDockerCompose() {
-    // Rule: no published port in the file Coolify deploys, only local ones in the other
+    // Rule: ports open on this machine only
     const portMappingRegex = /ports:\s*[-\s]*["']?\d+:\d+["']?/;
-    for (const file of ['docker-compose.yml', 'docker-compose.app.yml']) {
-        const content = fs.readFileSync(path.join(rootDir, file), 'utf8');
-        if (portMappingRegex.test(content)) {
-            console.error(`❌ Error: Fixed port mappings found in ${file}. These must be moved to docker-compose.override.yml, or bound to 127.0.0.1 in docker-compose.app.yml.`);
-            process.exit(1);
-        }
-    }
-    console.log('✅ No fixed ports in the compose files');
-
-    // Rule: docker-compose.yml is the Coolify infra app (Whisper). The API and the client are
-    // separate Coolify apps (rolling updates) and the database a standalone Coolify resource:
-    // defining them here too would run them twice in production (a second, empty database).
-    const infra = fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf8');
-    const appServices = ['server', 'client', 'db'].filter((name) => new RegExp(`^  ${name}:\\s*$`, 'm').test(infra));
-    if (appServices.length > 0) {
-        console.error(`❌ Error: docker-compose.yml defines ${appServices.join(', ')}: they belong in docker-compose.app.yml (production runs them as separate Coolify resources).`);
+    const content = fs.readFileSync(path.join(rootDir, 'docker-compose.app.yml'), 'utf8');
+    if (portMappingRegex.test(content)) {
+        console.error('❌ Error: Fixed port mappings found in docker-compose.app.yml. Bind them to 127.0.0.1, or move them to docker-compose.override.yml.');
         process.exit(1);
     }
-    console.log('✅ docker-compose.yml holds infrastructure only');
+    console.log('✅ No fixed ports in docker-compose.app.yml');
 }
 
 function validateGitIgnore() {
@@ -73,7 +60,6 @@ function validateServiceWorker() {
 }
 
 console.log('🚀 Starting Deployment & Infrastructure Validation...');
-checkFileExists('docker-compose.yml');
 checkFileExists('docker-compose.app.yml');
 
 validateDockerCompose();
