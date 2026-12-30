@@ -114,7 +114,7 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
     setErrorMessage(null);
     if (audioRef.current) audioRef.current.pause();
     const language = getTranscriptionLanguage();
-    const live = createLiveTake(language, onLiveText); // before any await: it needs the tap
+    const live = createLiveTake(language, onLiveText);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;

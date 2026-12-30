@@ -202,8 +202,14 @@ describe('live dictation', () => {
       engine.say({ type: 'done', id })
     })
     await waitFor(() => expect(editor().textContent).toBe('Avant. Un. Deux.'))
-    await screen.findByText(/pas en direct \(no sound\)/)
+    await screen.findByText(/pas en direct \(no sound: shared/)
     expect(transcribeAudio).not.toHaveBeenCalled()
+
+    // The next take tries a microphone of its own, and gives it back.
+    const asked = vi.spyOn(navigator.mediaDevices, 'getUserMedia')
+    fireEvent.click(screen.getByLabelText('Réenregistrer'))
+    await waitFor(() => expect(asked).toHaveBeenLastCalledWith({ audio: expect.objectContaining({ autoGainControl: false }) }))
+    expect(asked).toHaveBeenCalledTimes(2)
   })
 
   it('lets the server transcribe when nothing was recognized', async () => {

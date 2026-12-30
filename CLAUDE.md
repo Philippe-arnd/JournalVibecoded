@@ -254,6 +254,9 @@ into the editor with a typewriter effect. The take itself is uploaded on its own
   words that may still change and is never saved (`getHtml`). So edits made while dictating are kept.
 - Not a return of transcription by segments (above): one continuous stream, which the engine re-reads
   with context at each pause.
+- The AudioContext is created once the microphone is open: created before, it got silence on a real
+  Android phone. A take without sound makes the next one use a second microphone stream without the
+  browser's processing (`MIC_KEY`); the recording's own stream never changes.
 - One thread: more would need COOP/COEP headers on the whole app. Measured on the 4 vCPU Haswell
   server (2026-12): 1.3 to 1.7x realtime, ~95 MB of memory; phones are faster.
 - Packs live in their own Cache Storage (`journal-speech-<version>`), which `sw.js` must not erase.
