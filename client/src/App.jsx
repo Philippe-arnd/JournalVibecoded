@@ -25,6 +25,9 @@ const UpdatePasswordView = lazy(() => import('./views/UpdatePasswordView'));
 if (window.location.pathname === '/home') loadHomeView();
 if (window.location.pathname === '/create') loadEntryCreationView();
 
+// The timeline is not asked for again when it was loaded less than this long ago.
+const RECENT_MS = 10_000;
+
 function PageLoader() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-journal-50">
@@ -50,10 +53,13 @@ function App() {
   // The cached timeline is shown on the first load only: later loads (e.g. right after a save)
   // must not flash an older local copy over what is already on screen.
   const cacheShownForRef = useRef(null);
+  // When the last successful load ended, for { recent }: the home screen mounts after its script
+  // has arrived, often once the first load is over, and used to ask for the same thing again.
+  const loadedAtRef = useRef(0);
   const userId = user?.id;
 
   // Centralized Data Loading. Resolves with the up-to-date list, or null when it failed.
-  const loadData = useCallback((background = false, { fresh = false } = {}) => {
+  const loadData = useCallback((background = false, { fresh = false, recent = false } = {}) => {
     if (!userId) return Promise.resolve(null);
 
     const fetchAndApply = async () => {
@@ -71,6 +77,7 @@ function App() {
         });
         hasEntriesRef.current = (entryData || []).length > 0;
         setEntries(entryData || []);
+        loadedAtRef.current = Date.now();
         return entryData || [];
       } catch (error) {
         console.error('Error loading data:', error);
@@ -82,6 +89,7 @@ function App() {
 
     const current = inflightRef.current;
     if (current && !fresh) return current;
+    if (recent && Date.now() - loadedAtRef.current < RECENT_MS) return Promise.resolve(null);
     const next = (current ? current.catch(() => {}) : Promise.resolve())
       .then(fetchAndApply)
       .finally(() => {
@@ -106,6 +114,7 @@ function App() {
     } else {
       hasEntriesRef.current = false;
       inflightRef.current = null;
+      loadedAtRef.current = 0;
       setEntries([]);
     }
   }, [userId, loadData]);
@@ -188,9 +197,9 @@ function InvalidResetLink() {
 function AuthenticatedHome({ entries, refreshData, loading }) {
   const navigate = useNavigate();
 
-  // Refresh data in background on mount
+  // Refresh data in background on mount, unless it has just been loaded
   useEffect(() => {
-    refreshData(true);
+    refreshData(true, { recent: true });
   }, [refreshData]);
 
   const handleStartNew = (options = {}) => {
