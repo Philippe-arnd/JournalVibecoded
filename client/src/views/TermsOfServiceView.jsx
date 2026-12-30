@@ -15,7 +15,7 @@ export default function TermsOfServiceView() {
             <h1 className="text-3xl md:text-4xl font-serif font-bold text-journal-900">Terms of Service</h1>
         </div>
         
-        <div className="prose prose-journal max-w-none text-journal-800/80">
+        <div className="prose prose-journal max-w-none text-journal-800">
             <p className="text-lg leading-relaxed mb-6">
                 By using Journal App, you agree to the following terms and conditions.
             </p>

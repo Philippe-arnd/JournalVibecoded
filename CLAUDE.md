@@ -578,7 +578,8 @@ security headers on every location (HSTS, nosniff, Referrer-Policy, X-Frame-Opti
 is written at build by `client/csp.mjs`: the app loads and calls only its own address, the API's and
 OpenLens's. **A new outside address (script, API, image, font) must be added there**, or the browser
 refuses it; `scripts/browser-check.mjs` goes through the app with that policy in CI, and the sandbox
-sends it too. The API sets its own headers (`server/src/server.ts`). `sw.js` caches the app shell
+sends it too. That same script runs an accessibility check (axe, WCAG 2.1 AA) on each screen: name icon-only
+buttons with `aria-label`, keep text at 4.5:1 (`journal-accent-dark` for text, `journal-accent` for shapes). The API sets its own headers (`server/src/server.ts`). `sw.js` caches the app shell
 (assets cache-first, pages network-first with the cached shell as offline fallback).
 
 **Critical Deployment Rules**:

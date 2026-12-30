@@ -43,7 +43,7 @@ function ActivityItem({ item, busy, onUndo }) {
           </summary>
           <div className="space-y-3 pb-2">
             {!detail && !error && <Loader2 size={16} className="animate-spin" />}
-            {error && <p className="text-red-600">{error}</p>}
+            {error && <p className="text-red-700">{error}</p>}
             {detail?.changes.map(({ section, before, now }) => (
               <div key={section} className="bg-journal-50 rounded-lg p-3 space-y-2 max-h-72 overflow-y-auto">
                 <p className="font-medium text-journal-900">{titleOf(section)}, before</p>
@@ -171,7 +171,7 @@ export default function ExternalAccessPanel({ onChanged }) {
                     {app.host} · {app.access === 'write' ? 'read and add' : 'read only'} · since {day(app.createdAt)}
                   </p>
                 </div>
-                <button type="button" onClick={() => disconnect(app.id)} disabled={busy} className={`${BUTTON} !w-auto text-red-600 hover:bg-red-50`}>
+                <button type="button" onClick={() => disconnect(app.id)} disabled={busy} className={`${BUTTON} !w-auto text-red-700 hover:bg-red-50`}>
                   Disconnect
                 </button>
               </li>
@@ -202,7 +202,7 @@ export default function ExternalAccessPanel({ onChanged }) {
                     {token.expiresAt && ` · until ${day(token.expiresAt)}`}
                   </p>
                 </div>
-                <button type="button" onClick={() => revoke(token.id)} disabled={busy} className={`${BUTTON} !w-auto text-red-600 hover:bg-red-50`}>
+                <button type="button" onClick={() => revoke(token.id)} disabled={busy} className={`${BUTTON} !w-auto text-red-700 hover:bg-red-50`}>
                   Revoke
                 </button>
               </li>

@@ -84,8 +84,8 @@ export default function HomeView({ onStartNew, entries, onEdit, onDelete, onChan
             {streakCount > 0 && (
               <div className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-1 rounded-full border shadow-sm animate-in fade-in slide-in-from-left-4 duration-700 whitespace-nowrap ${
                 isAtRisk 
-                  ? 'bg-blue-50 text-blue-500 border-blue-100' 
-                  : 'bg-orange-100 text-orange-600 border-orange-200'
+                  ? 'bg-blue-50 text-blue-700 border-blue-100' 
+                  : 'bg-orange-100 text-orange-800 border-orange-200'
               }`}>
                 {isAtRisk ? (
                   <Snowflake size={16} strokeWidth={2.5} className="animate-pulse" />
@@ -101,6 +101,7 @@ export default function HomeView({ onStartNew, entries, onEdit, onDelete, onChan
         <div className="flex items-center gap-1">
           <button 
             onClick={() => setViewMode('calendar')}  data-feature="calendar"
+            aria-label="Calendar"
             className={`p-2 rounded-full transition-colors ${viewMode === 'calendar' ? 'text-journal-900 bg-journal-100' : 'text-journal-400 hover:text-journal-600 hover:bg-journal-100'}`}
           >
             <CalendarIcon size={24} strokeWidth={1.5} />
@@ -236,6 +237,7 @@ function TimelineView({ entries, onStartNew, onEdit, onDelete }) {
         <div className="flex justify-center mb-12">
           <button 
             onClick={onStartNew} data-feature="write-entry"
+            aria-label="Write today's entry"
             className="bg-journal-900 text-white w-16 h-16 rounded-full shadow-xl shadow-journal-900/20 flex items-center justify-center hover:scale-105 active:scale-95 transition-all group border-[3px] border-journal-50 z-20"
           >
             <Plus size={32} strokeWidth={1.5} className="group-hover:rotate-90 transition-transform duration-300" />
@@ -338,10 +340,10 @@ function CalendarView({ entries, onStartNew, onEdit, onDelete }) {
           {currentDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
         </h2>
         <div className="flex gap-2">
-          <button onClick={prevMonth} className="p-2 hover:bg-journal-100 rounded-full text-journal-500 transition-colors">
+          <button onClick={prevMonth} aria-label="Previous month" className="p-2 hover:bg-journal-100 rounded-full text-journal-500 transition-colors">
             <ChevronLeft size={20} />
           </button>
-          <button onClick={nextMonth} className="p-2 hover:bg-journal-100 rounded-full text-journal-500 transition-colors">
+          <button onClick={nextMonth} aria-label="Next month" className="p-2 hover:bg-journal-100 rounded-full text-journal-500 transition-colors">
             <ChevronRight size={20} />
           </button>
         </div>
@@ -401,6 +403,7 @@ function CalendarView({ entries, onStartNew, onEdit, onDelete }) {
                 <p className="text-journal-400 mb-8 font-light">No entry for this day.</p>
                 <button 
                   onClick={() => onStartNew({ entry_date: getLocalDateStr(selectedDate) })} data-feature="write-entry"
+                  aria-label="Write an entry for this day"
                   className="bg-journal-900 text-white w-16 h-16 rounded-full shadow-xl shadow-journal-900/20 flex items-center justify-center hover:scale-105 active:scale-95 transition-all group border-[3px] border-white z-20"
                 >
                   <Plus size={32} strokeWidth={1.5} className="group-hover:rotate-90 transition-transform duration-300" />
@@ -485,7 +488,7 @@ function TimelineCard({ entry, onEdit, onDelete }) {
                       e.stopPropagation();
                       onDelete(entry.id);
                     }}
-                    className="flex items-center gap-2 px-3 py-1.5 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors text-sm font-medium"
+                    className="flex items-center gap-2 px-3 py-1.5 text-red-700 hover:text-red-800 hover:bg-red-50 rounded-lg transition-colors text-sm font-medium"
                   >
                     <Trash2 size={16} strokeWidth={1.5} /> Delete
                   </button>
@@ -646,13 +649,13 @@ function SettingsModal({ onClose, onSignOut, onChanged }) {
               />
 
               {error && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
+                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
                   {error}
                 </div>
               )}
 
               {success && (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-sm text-emerald-600">
+                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-sm text-emerald-700">
                   ✓ Password updated successfully
                 </div>
               )}
@@ -782,7 +785,7 @@ function SettingsModal({ onClose, onSignOut, onChanged }) {
                 <button
                   type="button"
                   onClick={onSignOut}
-                  className="w-full flex items-center justify-center gap-2 text-red-500 hover:bg-red-50 p-3 rounded-lg transition-colors font-medium text-sm"
+                  className="w-full flex items-center justify-center gap-2 text-red-700 hover:bg-red-50 p-3 rounded-lg transition-colors font-medium text-sm"
                 >
                   <LogOut size={16} /> Sign Out
                 </button>

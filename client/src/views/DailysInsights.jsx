@@ -148,6 +148,7 @@ export default function DailysInsights() {
                 <div className="flex justify-center mt-auto pt-6">
                   <button 
                     onClick={handleNext}
+                    aria-label="Next insight"
                     className="bg-journal-900 text-white p-4 rounded-full shadow-lg hover:scale-110 active:scale-95 transition-all"
                   >
                     <ArrowRight size={24} />

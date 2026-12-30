@@ -8,10 +8,11 @@ export default {
           50: '#FDFBF7',   // Warm off-white background
           100: '#F2F7F6',  // Lightest teal tint
           200: '#D6E8E6',  // Soft teal borders
-          500: '#3D8D88',  // Primary Teal
+          500: '#327773',  // Primary Teal, dark enough to be read as text on the light backgrounds
           800: '#2A5B58',  // Secondary text
           900: '#153331',  // Deepest Teal text
-          accent: '#E07A5F', // Warm Terracotta/Coral
+          accent: '#E07A5F', // Warm Terracotta/Coral: shapes and icons
+          'accent-dark': '#B5482C', // The same for text, and behind white text
         },
         // Semantic color aliases for landing page
         paper: '#FDFBF7',    // Same as journal-50

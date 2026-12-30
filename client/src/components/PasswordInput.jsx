@@ -38,7 +38,7 @@ export default function PasswordInput({
   placeholder = '••••••••',
   label = 'Password',
   required = true,
-  autoComplete = 'password',
+  autoComplete = 'new-password',
 }) {
   const id = useId();
   const [showPassword, setShowPassword] = useState(false);
@@ -86,9 +86,9 @@ export default function PasswordInput({
               Strength
             </span>
             <span className={`text-xs font-bold ${
-              strength.color === 'red' ? 'text-red-500' :
-              strength.color === 'amber' ? 'text-amber-500' :
-              'text-emerald-500'
+              strength.color === 'red' ? 'text-red-700' :
+              strength.color === 'amber' ? 'text-amber-700' :
+              'text-emerald-700'
             }`}>
               {strength.label}
             </span>

@@ -133,7 +133,7 @@ export default function LoginView({ mode = 'login' }) {
           <h1 className="text-2xl font-serif font-bold text-journal-900 mb-2">
             Reset Password
           </h1>
-          <p className="text-journal-800/60 mb-8">
+          <p className="text-journal-800 mb-8">
             {resetSent
               ? 'Check your email for a password reset link.'
               : 'Enter your email to receive a password reset link.'}
@@ -154,13 +154,13 @@ export default function LoginView({ mode = 'login' }) {
               </div>
 
               {resetLinkError && !error && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
+                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
                   This reset link has expired or was already used. Ask for a new one.
                 </div>
               )}
 
               {error && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
+                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
                   {error}
                 </div>
               )}
@@ -212,7 +212,7 @@ export default function LoginView({ mode = 'login' }) {
         <h1 className="text-2xl font-serif font-bold text-center text-journal-900 mb-2">
           {isSignUp ? 'Create your journal' : 'Welcome back'}
         </h1>
-        <p className="text-journal-800/60 text-center mb-8">
+        <p className="text-journal-800 text-center mb-8">
           A space for your morning reflection.
         </p>
 
@@ -269,6 +269,7 @@ export default function LoginView({ mode = 'login' }) {
                 <PasswordInput
                   value={password}
                   onChange={setPassword}
+                  autoComplete="current-password"
                   showStrength={false}
                   showRequirements={false}
                 />
@@ -287,7 +288,7 @@ export default function LoginView({ mode = 'login' }) {
 
               {/* Error Message */}
               {error && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
+                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
                   {error}
                 </div>
               )}
@@ -314,7 +315,7 @@ export default function LoginView({ mode = 'login' }) {
         {/* Toggle Auth Mode */}
         <Link
           to={isSignUp ? '/login' : '/signup'}
-          className="block w-full mt-6 text-sm text-center text-journal-800/60 hover:text-journal-800 transition-colors"
+          className="block w-full mt-6 text-sm text-center text-journal-800 hover:text-journal-800 transition-colors"
         >
           {isSignUp ? 'Already have an account? Sign In' : 'New here? Create an account'}
         </Link>

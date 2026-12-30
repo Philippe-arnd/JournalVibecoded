@@ -518,7 +518,7 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
       )}
 
       {errorMessage && (
-        <span className="text-xs text-journal-accent leading-snug px-1">{errorMessage}</span>
+        <span className="text-xs text-journal-accent-dark leading-snug px-1">{errorMessage}</span>
       )}
       {status === 'idle' && failedTake && !askingLanguage && (
         <button
