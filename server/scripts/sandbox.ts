@@ -82,6 +82,13 @@ async function main() {
     const site = express();
     site.get("/llms.txt", (_req, res) => res.type("text/plain").sendFile(path.join(root, "docs/api.md")));
     if (withApp) {
+        // The script policy of production: what it refuses must be seen here first.
+        const { contentSecurityPolicy } = await import("../../client/csp.mjs");
+        const policy = contentSecurityPolicy();
+        site.use((req, res, next) => {
+            if (!/^\/(api\/|mcp$|health$|\.well-known\/)/.test(req.path)) res.set("Content-Security-Policy", policy);
+            next();
+        });
         site.use(express.static(built));
         site.get(/^\/(?!api\/|mcp$|health$|\.well-known\/)/, (_req, res) => res.sendFile(path.join(built, "index.html")));
     }

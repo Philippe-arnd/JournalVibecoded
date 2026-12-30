@@ -31,6 +31,7 @@ RUN mkdir -p /sourcemaps \
     && printf '%s' "$VITE_OPENLENS_HOST" > /sourcemaps/HOST
 # nginx has no Brotli module: the compressed copies are made here, once, at the best level.
 RUN node compress.mjs dist/assets
+RUN node csp.mjs security-headers.conf > /security-headers.conf
 
 # Live dictation: the engine and its language packs. Their own stage: downloaded again only when
 # they change, once for all platforms.
@@ -54,7 +55,7 @@ ENV PORT=80 API_ADDRESS=journal-api:3000 NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 # Only these are replaced in the template: nginx's own $variables stay.
 ENV NGINX_ENVSUBST_FILTER="^(PORT|API_ADDRESS|NGINX_LOCAL_RESOLVERS)$"
 COPY nginx.conf /etc/nginx/templates/default.conf.template
-COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
+COPY --from=builder /security-headers.conf /etc/nginx/snippets/security-headers.conf
 RUN /docker-entrypoint.sh nginx -t
 # Keeps serving for a few seconds after the stop signal (rolling updates): drain-entrypoint.sh.
 COPY drain-entrypoint.sh /drain-entrypoint.sh
