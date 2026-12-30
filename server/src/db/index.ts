@@ -16,6 +16,19 @@ lens?.instrumentPg(pool);
 
 export const db = drizzle(pool, { schema });
 
+/** Health probe: one round trip on the app's own pool, bounded so that a hung database fails it. */
+export async function pingDb(timeoutMs = 2000) {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("database ping timed out")), timeoutMs);
+  });
+  try {
+    await Promise.race([pool.query("SELECT 1"), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Admin connection (superuser for migrations and setup)
 const adminPool = new pg.Pool({
   connectionString: process.env.DATABASE_ADMIN_URL || process.env.DATABASE_URL,

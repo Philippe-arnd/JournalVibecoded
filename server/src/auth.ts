@@ -16,6 +16,12 @@ const refuse = (message: string) => { throw new APIError("BAD_REQUEST", { messag
 const baseURL = process.env.BETTER_AUTH_URL || "http://localhost:3000";
 const appUrl = process.env.CLIENT_URL || "http://localhost:5173";
 
+// Not awaited: the response time would otherwise tell whether the account exists.
+// sendEmail logs its own failures.
+function sendInBackground(message: Parameters<typeof sendEmail>[0]) {
+    void (async () => sendEmail(message))().catch(() => {});
+}
+
 export const auth = betterAuth({
     database: drizzleAdapter(db, {
         provider: "pg",
@@ -40,8 +46,10 @@ export const auth = betterAuth({
     emailAndPassword: {
         enabled: true,
         requireEmailVerification: true,
+        // A new password signs out every device: someone else may have been in.
+        revokeSessionsOnPasswordReset: true,
         async sendResetPassword({ url, user }: { url: string; user: any }) {
-             await sendEmail({
+             sendInBackground({
                  to: user.email,
                  subject: "Reset Password",
                  templateName: "reset_password.html",
@@ -55,7 +63,7 @@ export const auth = betterAuth({
              const verificationUrl = new URL(url);
              verificationUrl.searchParams.set("callbackURL", appUrl + "/home");
              
-             await sendEmail({
+             sendInBackground({
                  to: user.email,
                  subject: "Verify Email",
                  templateName: "confirm_signup.html",

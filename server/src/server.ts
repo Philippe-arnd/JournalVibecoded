@@ -6,6 +6,7 @@ import archiveRouter from "./routes/archive";
 import entriesRouter from "./routes/entries";
 import { lensRequests, lensErrors } from "./openlens";
 import { ALLOWED_ORIGINS } from "./origins";
+import { pingDb } from "./db";
 import { assertEncryptionConfigured } from "./crypto/entryCrypto";
 import { schedulePurge } from "./entries/maintenance";
 import { mcp } from "./mcp";
@@ -77,8 +78,16 @@ app.use("/api/auth", (req, res, next) => {
     next();
 });
 
-app.get("/health", (req, res) => {
-    res.status(200).send("OK");
+// Docker and rolling updates wait on this: a version that cannot reach the database, with the
+// app's own role, must not replace the one that serves.
+app.get("/health", async (_req, res) => {
+    try {
+        await pingDb();
+        res.status(200).send("OK");
+    } catch (error) {
+        console.error("[health] database unreachable:", (error as Error).message);
+        res.status(503).send("Database unreachable");
+    }
 });
 
 // Auth routes, and the public documents that tell an MCP client how to connect.

@@ -4,6 +4,9 @@ vi.mock('../utils/send-email', () => ({
     sendEmail: vi.fn().mockResolvedValue({ id: 'test-id' })
 }));
 
+const { pingDb } = vi.hoisted(() => ({ pingDb: vi.fn() }));
+vi.mock('../db', async (importOriginal) => ({ ...(await importOriginal<typeof import('../db')>()), pingDb }));
+
 import request from 'supertest';
 import app from '../server';
 
@@ -12,6 +15,16 @@ describe('Server Health', () => {
         const response = await request(app).get('/health');
         expect(response.status).toBe(200);
         expect(response.text).toBe('OK');
+        expect(pingDb).toHaveBeenCalledOnce();
+    });
+
+    // A new version that cannot reach the database must never replace the one that serves.
+    it('should answer 503 when the database is unreachable', async () => {
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        pingDb.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+        const response = await request(app).get('/health');
+        expect(response.status).toBe(503);
+        spy.mockRestore();
     });
 
     it('should log auth requests', async () => {
