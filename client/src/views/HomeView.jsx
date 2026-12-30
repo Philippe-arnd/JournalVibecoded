@@ -184,9 +184,15 @@ export default function HomeView({ onStartNew, entries, onEdit, onDelete, onChan
   );
 }
 
+// Weeks drawn at first, then added each time the end comes near: a year of cards at once took
+// seconds to draw on a slow phone.
+const WEEKS_STEP = 6;
+
 function TimelineView({ entries, onStartNew, onEdit, onDelete }) {
+  const [weeksShown, setWeeksShown] = useState(WEEKS_STEP);
+  const moreRef = useRef(null);
   // 1. Grouping Logic
-  const groupedEntries = entries.reduce((groups, entry) => {
+  const groupedEntries = useMemo(() => entries.reduce((groups, entry) => {
     const date = new Date(`${entry.entry_date}T00:00:00`); // local midnight, not UTC
     const day = date.getDay();
     // Calculate Monday of the week
@@ -204,10 +210,20 @@ function TimelineView({ entries, onStartNew, onEdit, onDelete }) {
     }
     groups[weekKey].entries.push(entry);
     return groups;
-  }, {});
+  }, {}), [entries]);
 
   // Sort weeks descending (newest first)
   const sortedWeeks = Object.keys(groupedEntries).sort((a, b) => new Date(b) - new Date(a));
+  const hasMore = sortedWeeks.length > weeksShown;
+  const showMore = () => setWeeksShown((n) => n + WEEKS_STEP);
+
+  // Observed again after each step, so that a tall screen keeps filling up.
+  useEffect(() => {
+    if (!hasMore || !('IntersectionObserver' in window)) return;
+    const observer = new IntersectionObserver(([end]) => { if (end.isIntersecting) showMore(); }, { rootMargin: '1200px' });
+    observer.observe(moreRef.current);
+    return () => observer.disconnect();
+  }, [hasMore, weeksShown]);
 
   return (
     <div className="max-w-xl mx-auto relative pb-20">
@@ -226,7 +242,7 @@ function TimelineView({ entries, onStartNew, onEdit, onDelete }) {
         </div>
 
         {/* Render Week Groups */}
-        {sortedWeeks.map((weekKey) => {
+        {sortedWeeks.slice(0, weeksShown).map((weekKey) => {
           const group = groupedEntries[weekKey];
           return (
             <div key={weekKey} className="w-full">
@@ -257,6 +273,15 @@ function TimelineView({ entries, onStartNew, onEdit, onDelete }) {
             </div>
           );
         })}
+
+        {/* Comes into view by itself; a button for the keyboard and screen readers */}
+        {hasMore && (
+          <div ref={moreRef} className="flex justify-center">
+            <button onClick={showMore} className="relative z-20 min-h-11 bg-journal-50 border border-journal-200 px-5 rounded-full text-sm font-medium text-journal-600">
+              Show earlier weeks
+            </button>
+          </div>
+        )}
 
         {entries.length === 0 && (
           <div className="text-center py-12 z-20 relative bg-white/50 backdrop-blur-sm rounded-3xl border border-journal-100 mx-4">
