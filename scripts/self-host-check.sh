@@ -39,7 +39,7 @@ done
 
 curl -sS -X POST $url/api/auth/sign-up/email -H "Origin: $url" -H 'Content-Type: application/json' \
   -d '{"email":"c@example.org","password":"Some-Passw0rd","name":"c"}' | grep -q 'ask its administrator'
-account() { docker compose exec -T server ./node_modules/.bin/tsx src/scripts/user.ts create "$1" | sed -n 's/^Password: //p'; }
+account() { docker compose exec -T server node dist/scripts/user.js create "$1" | sed -n 's/^Password: //p'; }
 a=$(account a@example.org); b=$(account b@example.org)
 [ "$(curl -sS -o /dev/null -w '%{http_code}' $url/api/v1/entries)" = 401 ]
 [ "$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' $url/mcp)" = 401 ]

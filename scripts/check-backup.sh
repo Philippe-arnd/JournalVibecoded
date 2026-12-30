@@ -45,5 +45,5 @@ docker exec -i "$name" pg_restore -h 127.0.0.1 -U postgres -d journal --no-owner
   || { echo "BACKUP NOT OK: the file cannot be restored" >&2; exit 1; }
 docker run --rm --network "$name" -e ENTRY_ENCRYPTION_KEY -e LEGACY_ENCRYPTION_KEY -e ALLOW_UNREADABLE \
   -e "DATABASE_ADMIN_URL=postgresql://postgres@$name:5432/journal" -e "DATABASE_URL=postgresql://postgres@$name:5432/journal" \
-  "$image" ./node_modules/.bin/tsx src/scripts/check-backup.ts
+  "$image" node dist/scripts/check-backup.js
 echo "$(date -u +%Y-%m-%d): restored and read in $(($(date +%s) - started)) s"
