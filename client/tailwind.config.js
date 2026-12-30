@@ -27,6 +27,10 @@ export default {
         serif: ['"Fraunces Variable"', 'Fraunces', 'serif'], // Elegant headings, bundled
       },
       keyframes: {
+        // Landing and login only: they are in the main bundle, so no animation library there.
+        enter: {
+          from: { opacity: '0', transform: 'translateY(var(--enter-y, 20px)) scale(var(--enter-scale, 1))' },
+        },
         'fade-in': {
           '0%': { opacity: '0' },
           '100%': { opacity: '1' },
@@ -37,6 +41,7 @@ export default {
         },
       },
       animation: {
+        enter: 'enter var(--enter-time, 0.6s) ease-out backwards',
         'fade-in': 'fade-in 0.6s ease-out',
         'slide-up': 'slide-up 0.6s ease-out',
       },

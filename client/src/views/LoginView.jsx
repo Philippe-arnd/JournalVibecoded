@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { Loader2, ArrowLeft, Mail } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { authorizationUrl } from '../utils/authorizationUrl';
 import Logo from '../components/Logo';
 import PasswordInput from '../components/PasswordInput';
@@ -217,14 +216,9 @@ export default function LoginView({ mode = 'login' }) {
           A space for your morning reflection.
         </p>
 
-        <AnimatePresence mode="wait">
           {signupSuccess ? (
-            <motion.div
-              key="success"
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="bg-emerald-50 border border-emerald-100 rounded-2xl p-6 text-center space-y-4 mb-6"
+            <div
+              className="animate-enter [--enter-y:10px] [--enter-scale:0.95] [--enter-time:0.3s] bg-emerald-50 border border-emerald-100 rounded-2xl p-6 text-center space-y-4 mb-6"
             >
               <div className="flex justify-center">
                 <div className="bg-white p-3 rounded-full shadow-sm">
@@ -243,12 +237,9 @@ export default function LoginView({ mode = 'login' }) {
               >
                 Back to Sign In
               </Link>
-            </motion.div>
+            </div>
           ) : (
-            <motion.form
-              key="auth-form"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
+            <form
               onSubmit={handleAuth}
               className="space-y-5"
             >
@@ -317,9 +308,8 @@ export default function LoginView({ mode = 'login' }) {
                   'Sign In'
                 )}
               </button>
-            </motion.form>
+            </form>
           )}
-        </AnimatePresence>
 
         {/* Toggle Auth Mode */}
         <Link

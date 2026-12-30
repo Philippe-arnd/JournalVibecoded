@@ -90,3 +90,6 @@ input::-webkit-credentials-auto-fill-button {
   [contenteditable][data-transcribing="true"] *::after { animation: none; }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .animate-enter { animation: none; }
+}
