@@ -268,7 +268,7 @@ describe('the first recording on a device', () => {
     expect(select.value).toBe(getTranscriptionLanguage()) // the browser's
     expect(engine).toBeNull() // nothing downloaded before the answer
     fireEvent.change(select, { target: { value: 'it' } })
-    fireEvent.click(screen.getByText('Télécharger et enregistrer'))
+    fireEvent.click(screen.getByText('Commencer à parler'))
     await screen.findByLabelText("Arrêter l'enregistrement")
     await waitFor(() => expect(engine.sent[0]).toEqual({ type: 'load', pack: 'en-es-it-pt' }))
     await act(async () => engine.say({ type: 'loaded', pack: 'en-es-it-pt' }))
@@ -280,7 +280,7 @@ describe('the first recording on a device', () => {
   it('can record without text, and asks again next time', async () => {
     open()
     fireEvent.click(screen.getByLabelText('Enregistrer un vocal'))
-    fireEvent.click(await screen.findByText('Sans texte cette fois'))
+    fireEvent.click(await screen.findByText('Enregistrer sans transcrire'))
     fireEvent.click(await screen.findByLabelText("Arrêter l'enregistrement"))
     await screen.findByLabelText('Réenregistrer')
     expect(uploadSectionAudio).toHaveBeenCalledTimes(1)

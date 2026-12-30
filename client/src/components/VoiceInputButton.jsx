@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Mic, Square, Loader2, Play, Pause, RotateCcw } from 'lucide-react';
+import { Mic, Square, Loader2, Play, Pause, RotateCcw, ChevronDown } from 'lucide-react';
 import {
   createLiveTake, isDictationSetUp, isDictationSupported, prepareDictation, setUpDictation, transcribeRecording,
 } from '../speech/liveDictation';
@@ -356,41 +356,45 @@ export default function VoiceInputButton({ audioSrc, hasStoredAudio, loadAudio, 
       ? 'ml-auto flex items-center'
       : 'basis-full w-full flex flex-col gap-1.5 mt-2'}>
       {status === 'idle' && askingLanguage && (
-        <div className="w-full flex flex-col gap-3 p-4 rounded-2xl bg-journal-100 border border-journal-200">
+        <div className="w-full flex flex-col p-4 rounded-2xl bg-journal-50 border border-journal-200">
           <label htmlFor="dictation-language" className="text-sm font-semibold text-journal-900">
             Dans quelle langue parles-tu ?
           </label>
-          <select
-            id="dictation-language"
-            value={language}
-            onChange={(event) => setLanguage(event.target.value)}
-            className="w-full min-h-[44px] px-3 rounded-lg bg-white border border-journal-200 text-base text-journal-900"
-          >
-            {TRANSCRIPTION_LANGUAGES.map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
-          </select>
-          <p className="text-xs text-journal-500 leading-relaxed">
-            Ta voix est transcrite sur cet appareil. Il télécharge pour cela environ {DOWNLOAD_MB} Mo, une seule
-            fois. Tu peux parler tout de suite, le texte suivra. La langue se change dans les réglages.
-          </p>
-          <div className="flex flex-col gap-1">
-            <button
-              type="button"
-              onClick={confirmLanguage}
-              data-feature="voice-input"
-              className="min-h-[44px] px-4 rounded-lg bg-journal-accent text-white text-sm font-semibold
-                touch-manipulation active:scale-95 transition-all"
+          <div className="relative mt-2">
+            <select
+              id="dictation-language"
+              value={language}
+              onChange={(event) => setLanguage(event.target.value)}
+              className="w-full min-h-[48px] appearance-none pl-4 pr-10 rounded-xl bg-white border border-journal-200
+                text-base text-journal-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-journal-500/40"
             >
-              Télécharger et enregistrer
-            </button>
-            <button
-              type="button"
-              onClick={startRecording}
-              className="min-h-[44px] px-4 rounded-lg text-sm font-medium text-journal-800 hover:bg-journal-200
-                touch-manipulation transition-colors"
-            >
-              Sans texte cette fois
-            </button>
+              {TRANSCRIPTION_LANGUAGES.map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
+            </select>
+            <ChevronDown
+              size={16}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-journal-500 pointer-events-none"
+            />
           </div>
+          <button
+            type="button"
+            onClick={confirmLanguage}
+            data-feature="voice-input"
+            className="mt-3 w-full min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-journal-900
+              hover:bg-journal-800 text-white text-sm font-semibold touch-manipulation active:scale-[0.98] transition-all"
+          >
+            <Mic size={16} /> Commencer à parler
+          </button>
+          <p className="mt-3 text-xs text-center text-journal-500 leading-relaxed">
+            Transcrit sur ton appareil : {DOWNLOAD_MB} Mo à télécharger, une seule fois.
+          </p>
+          <button
+            type="button"
+            onClick={startRecording}
+            className="self-center min-h-[44px] px-4 text-xs font-medium text-journal-800 underline underline-offset-4
+              decoration-journal-200 hover:decoration-journal-500 touch-manipulation transition-colors"
+          >
+            Enregistrer sans transcrire
+          </button>
         </div>
       )}
 
