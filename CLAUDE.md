@@ -574,9 +574,11 @@ The README and `docs/` stay generic: any Docker host. What follows is the mainta
 
 **Client container** (`client/nginx.conf`, `client/security-headers.conf`): gzip, `/assets/` cached
 for a year (`immutable`, hashed names), `index.html`/`sw.js`/`manifest.json` revalidated, and
-security headers on every location (HSTS, nosniff, Referrer-Policy, X-Frame-Options, a minimal
-CSP: frame-ancestors/base-uri/object-src/form-action only — the full policy waits for browser
-tests in CI). The API sets its own headers (`server/src/server.ts`). `sw.js` caches the app shell
+security headers on every location (HSTS, nosniff, Referrer-Policy, X-Frame-Options, CSP). The CSP
+is written at build by `client/csp.mjs`: the app loads and calls only its own address, the API's and
+OpenLens's. **A new outside address (script, API, image, font) must be added there**, or the browser
+refuses it; `scripts/browser-check.mjs` goes through the app with that policy in CI, and the sandbox
+sends it too. The API sets its own headers (`server/src/server.ts`). `sw.js` caches the app shell
 (assets cache-first, pages network-first with the cached shell as offline fallback).
 
 **Critical Deployment Rules**:

@@ -106,7 +106,8 @@ export default function HomeView({ onStartNew, entries, onEdit, onDelete, onChan
             <CalendarIcon size={24} strokeWidth={1.5} />
           </button>
           <button 
-            onClick={() => setShowSettings(true)} 
+            onClick={() => setShowSettings(true)}
+            aria-label="Settings"
             className="text-journal-400 hover:text-journal-600 p-2 rounded-full hover:bg-journal-100 transition-colors"
           >
             <Settings size={24} strokeWidth={1.5} />
