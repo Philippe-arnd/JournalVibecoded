@@ -8,7 +8,8 @@ import LandingView from './views/LandingView';
 import LoginView from './views/LoginView';
 import { Loader2 } from 'lucide-react';
 
-// The landing and login views stay in the main bundle (first paint of signed-out visitors).
+// The landing and login views stay in the main bundle (first paint of signed-out visitors),
+// so they must not import framer-motion: it would come back into it (121 KB).
 // Everything else is split out, so it is not parsed before the first render.
 const loadHomeView = () => import('./views/HomeView');
 const loadEntryCreationView = () => import('./views/EntryCreationView');

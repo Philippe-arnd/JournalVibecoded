@@ -24,6 +24,13 @@ docker compose up -d --wait --wait-timeout 180
 [ "$(docker compose exec -T server id -u)" != 0 ]
 curl -fsS $url/api/health; echo
 curl -fsS $url/ | grep -q '<div id="root"'
+# Scripts: the Brotli copy for a browser that takes it, the plain file for the others, one type.
+script=$(curl -fsS $url/ | grep -o '/assets/index-[^"]*\.js' | head -1)
+curl -fsS -o /dev/null -D - -H 'Accept-Encoding: gzip, br' "$url$script" | tr -d '\r' > /tmp/asset-headers
+grep -qix 'content-encoding: br' /tmp/asset-headers
+grep -qi '^content-type: application/javascript' /tmp/asset-headers
+[ "$(curl -fsS -D - -o /dev/null "$url$script" | grep -ci '^content-encoding')" = 0 ]
+[ "$(curl -sS -o /dev/null -w '%{http_code}' "$url$script.br")" = 404 ]
 # Live dictation: both language packs are served, and a missing file is a 404, not the app's page.
 for pack in fr-de en-es-it-pt; do
   [ "$(curl -fsS -o /dev/null -w '%{size_download}' $url/speech/tinyasr-10/$pack.tzf.gz)" -gt 30000000 ]

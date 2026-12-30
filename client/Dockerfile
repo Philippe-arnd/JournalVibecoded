@@ -29,6 +29,8 @@ RUN mkdir -p /sourcemaps \
     && find dist -name '*.map' -exec mv {} /sourcemaps/ \; \
     && printf '%.7s' "$SOURCE_COMMIT" > /sourcemaps/RELEASE \
     && printf '%s' "$VITE_OPENLENS_HOST" > /sourcemaps/HOST
+# nginx has no Brotli module: the compressed copies are made here, once, at the best level.
+RUN node compress.mjs dist/assets
 
 # Live dictation: the engine and its language packs. Their own stage: downloaded again only when
 # they change, once for all platforms.

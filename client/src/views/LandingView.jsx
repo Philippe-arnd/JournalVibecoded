@@ -1,36 +1,16 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { ArrowRight, Sparkles, Feather, Lock, Layout, Code2, Calendar, ChevronDown, Mic, Smartphone, Plug, ShieldCheck, Flame, Settings, List, Plus, Play } from 'lucide-react';
 import Logo from '../components/Logo';
 import { SOURCE_URL, isHostedByMaintainer } from '../source';
-
-// Animation Variants
-const fadeInUp = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.6 } }
-};
-
-const staggerContainer = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.2
-    }
-  }
-};
 
 export default function LandingView() {
   return (
     <div className="min-h-screen bg-journal-50 text-journal-900 font-sans selection:bg-journal-accent/20 overflow-x-hidden">
       
       {/* Navigation */}
-      <motion.nav 
-        initial={{ y: -20, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.5 }}
-        className="fixed top-0 w-full bg-journal-50/80 backdrop-blur-md z-50 border-b border-journal-200"
+      <nav
+        className="animate-enter [--enter-y:-20px] [--enter-time:0.5s] fixed top-0 w-full bg-journal-50/80 backdrop-blur-md z-50 border-b border-journal-200"
       >
         <div className="max-w-6xl mx-auto px-6 h-16 flex justify-between items-center">
           <div className="flex items-center gap-3">
@@ -49,7 +29,7 @@ export default function LandingView() {
             </Link>
           </div>
         </div>
-      </motion.nav>
+      </nav>
 
       {/* Hero Section */}
       <main className="pt-32 pb-20 px-6 relative overflow-hidden">
@@ -59,29 +39,26 @@ export default function LandingView() {
 
         <div className="max-w-5xl mx-auto text-center relative z-10">
           
-          <motion.div 
-            initial="hidden"
-            animate="visible"
-            variants={staggerContainer}
+          <div
             className="flex flex-col items-center"
           >
-            <motion.div variants={fadeInUp} className="inline-flex items-center gap-2 bg-white border border-journal-200 px-4 py-1.5 rounded-full text-sm text-journal-800 mb-8 shadow-sm hover:shadow-md transition-shadow">
+            <div className="animate-enter inline-flex items-center gap-2 bg-white border border-journal-200 px-4 py-1.5 rounded-full text-sm text-journal-800 mb-8 shadow-sm hover:shadow-md transition-shadow">
               <Sparkles size={14} className="text-journal-accent" />
               <span className="font-medium">Now with voice dictation</span>
-            </motion.div>
+            </div>
 
-            <motion.h1 variants={fadeInUp} className="text-5xl md:text-7xl font-serif font-bold mb-8 leading-[1.1] tracking-tight text-journal-900">
+            <h1 className="animate-enter [animation-delay:0.2s] text-5xl md:text-7xl font-serif font-bold mb-8 leading-[1.1] tracking-tight text-journal-900">
               Your mind, <br />
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-journal-accent to-orange-600">
                 clearer than ever.
               </span>
-            </motion.h1>
+            </h1>
             
-            <motion.p variants={fadeInUp} className="text-xl text-journal-800/80 max-w-2xl mx-auto mb-10 leading-relaxed">
+            <p className="animate-enter [animation-delay:0.4s] text-xl text-journal-800/80 max-w-2xl mx-auto mb-10 leading-relaxed">
               Stop staring at a blank page. A guided 4-step flow helps you reflect, learn, and grow in under 5 minutes a day. Type it, or just say it.
-            </motion.p>
+            </p>
 
-            <motion.div variants={fadeInUp} className="flex flex-col sm:flex-row items-center gap-4 w-full sm:w-auto">
+            <div className="animate-enter [animation-delay:0.6s] flex flex-col sm:flex-row items-center gap-4 w-full sm:w-auto">
               <Link 
                 to="/signup" 
                 className="flex items-center gap-2 bg-journal-accent text-white px-8 py-4 rounded-xl font-medium text-lg hover:brightness-110 transition-all shadow-lg shadow-journal-accent/20 w-full sm:w-auto justify-center"
@@ -94,16 +71,12 @@ export default function LandingView() {
               >
                 Sign In
               </Link>
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
 
           {/* App Preview Mockup - Timeline Style */}
-          <motion.div 
-            initial={{ opacity: 0, y: 40 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8, delay: 0.2 }}
-            className="mt-20 relative mx-auto max-w-4xl"
+          <div
+            className="animate-enter [--enter-y:40px] [--enter-time:0.8s] [animation-delay:0.2s] mt-20 relative mx-auto max-w-4xl"
           >
             <div className="absolute -inset-1 bg-gradient-to-r from-journal-accent to-purple-600 rounded-2xl blur opacity-20"></div>
             <div className="relative bg-white border border-journal-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col text-left">
@@ -124,7 +97,7 @@ export default function LandingView() {
               {/* Mock Application Interface: static replica of HomeView's timeline */}
               <TimelinePreview />
             </div>
-          </motion.div>
+          </div>
 
         </div>
       </main>
@@ -321,16 +294,15 @@ export default function LandingView() {
 // Helper Component for Feature Cards
 function FeatureCard({ icon, title, desc }) {
   return (
-    <motion.div 
-      whileHover={{ y: -5 }}
-      className="bg-journal-50 p-8 rounded-2xl border border-journal-200 hover:border-journal-300 transition-colors"
+    <div
+      className="bg-journal-50 p-8 rounded-2xl border border-journal-200 hover:border-journal-300 hover:-translate-y-[5px] transition"
     >
       <div className="mb-6 bg-white w-14 h-14 rounded-xl flex items-center justify-center shadow-sm border border-journal-100">
         {icon}
       </div>
       <h3 className="text-xl font-serif font-bold mb-3 text-journal-900">{title}</h3>
       <p className="text-journal-800/70 leading-relaxed">{desc}</p>
-    </motion.div>
+    </div>
   );
 }
 
