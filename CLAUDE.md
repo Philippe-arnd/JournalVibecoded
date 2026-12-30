@@ -144,6 +144,7 @@ Hot-reload development: [CONTRIBUTING.md](CONTRIBUTING.md). Running the app: [do
 
 **transcriptionService.js**
 - `transcribeAudio(blob)` - POST a raw recording to `/api/transcribe`, returns the text
+- Live dictation, on the device: `src/speech/`, see *Voice Notes & Transcription*
 
 ### Server API Endpoints
 
@@ -235,6 +236,31 @@ into the editor with a typewriter effect. The take itself is uploaded on its own
 - First boot downloads the model (~500MB) into the `whisper_models` volume, hence the
   600s `start_period`. The API deliberately does **not** `depends_on` whisper: it boots
   immediately and `/api/transcribe` returns 502 until the model is ready.
+
+**Live dictation** (`client/src/speech/`, `client/speech/`; beta, off by default, per device):
+- Settings → Voice → "Live dictation" recognizes speech in the browser with TinyASR (WebAssembly,
+  Apache-2.0) and writes the text while the user speaks. The recording is made, uploaded and kept
+  exactly as without it.
+- `engine.worker.js` downloads and runs the engine, `captureWorklet.js` turns the microphone into
+  16 kHz audio, `liveDictation.js` is what the app calls, `packs.js` maps languages to packs
+  (`fr-de`: fr, de; `en-es-it-pt`: en, es, it). Only the pack of the chosen language is downloaded
+  (~35 MB with the engine). `auto` has none: the engine must be told the language.
+- The server transcribes instead when the pack is not ready at "stop", when the engine fails or stalls
+  before any text, or when it heard nothing. Once some text is in the entry the server is not asked: it
+  would write it twice.
+- In the editor, final words are only ever added before a `[data-dictation]` mark, which shows the
+  words that may still change and is never saved (`getHtml`). So edits made while dictating are kept.
+- Not a return of transcription by segments (above): one continuous stream, which the engine re-reads
+  with context at each pause.
+- One thread: more would need COOP/COEP headers on the whole app. Measured on the 4 vCPU Haswell
+  server (2026-12): 1.3 to 1.7x realtime, ~95 MB of memory; phones are faster.
+- Packs live in their own Cache Storage (`journal-speech-<version>`), which `sw.js` must not erase.
+  Turning the option off erases them.
+- `client/speech/fetch.mjs` downloads the packs at image build, from Hugging Face or GitHub, pinned by
+  SHA-256; the engine itself is in the repository. To change a file: update the hash, then
+  `SPEECH_VERSION` (`packs.js`) and the folder in `client/Dockerfile` (a test compares them).
+- Locally: `node client/speech/fetch.mjs client/public/speech/tinyasr-10` (ignored by git). Without it
+  the option says it could not start and the server is used.
 
 ### External access: API, tokens, MCP
 

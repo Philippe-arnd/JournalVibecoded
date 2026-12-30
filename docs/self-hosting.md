@@ -100,6 +100,8 @@ Without it the journal works, and voice notes can still be recorded and played. 
 
 Then `docker compose up -d`. The first start downloads a model of about 500 MB.
 
+With or without it, each person can turn on live dictation in Settings (beta): speech is recognized in their own browser, in French, German, English, Spanish or Italian. The files come from your server, and nothing has to be set up.
+
 ## Connect your tools (optional)
 
 Settings → External access gives tokens for the [API](api.md), for AI agents (MCP, at `<your address>/mcp`) and for a [daily copy of the text](mirror.md) on another machine. Each person decides for their own journal, and it is off until they turn it on.

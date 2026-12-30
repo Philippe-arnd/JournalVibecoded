@@ -9,7 +9,7 @@ A personal journaling PWA that makes daily reflection an easy habit: a guided 4-
 ## ✨ Features
 
 -   **Guided 4-step flow**, one card per section, auto-saved.
--   **Voice dictation**: the text appears a few seconds after you stop; the recording is kept with the entry and downloaded only when played.
+-   **Voice dictation**: the text appears a few seconds after you stop; the recording is kept with the entry and downloaded only when played. As an option (beta), it appears while you speak, recognized on your own device.
 -   **Private**: transcription runs on our own server (no third-party AI); text and audio are encrypted at rest (AES-256-GCM) with a key the server holds, which protects a stolen copy and is not end-to-end encryption; usage statistics are anonymous, without cookies, and never include content.
 -   **Timeline, calendar and streaks**, with an encrypted local cache so the timeline shows at once.
 -   **Yours to take away**: export the whole journal, recordings included, as a ZIP readable without the app, and import it into any instance ([format](docs/journal-archive.md)). Delete your account and all its data from the settings.
@@ -61,9 +61,9 @@ No outside account is needed: email and dictation are optional, and HTTPS can co
 -   **Frontend**: React 19, Vite, Tailwind CSS 4.0, Framer Motion
 -   **Backend**: Node.js (Express), Better Auth, Drizzle ORM
 -   **Database**: PostgreSQL 19
--   **Speech-to-text**: self-hosted whisper (faster-whisper, CPU)
+-   **Speech-to-text**: self-hosted whisper (faster-whisper, CPU); live, in the browser: [TinyASR](https://github.com/dkaraush/tinyasr) (WebAssembly)
 -   **Tools**: Docker, Vitest, VS Code
 
 ## 📄 License
 
-[GNU AGPL-3.0](LICENSE). You can run, change and share it. If you offer a changed version over a network, you must offer its source too: set `VITE_SOURCE_URL` so that the links in the app point to it. Releases before 2026-12-29 were published under the MIT licence and stay available under it.
+[GNU AGPL-3.0](LICENSE). You can run, change and share it. If you offer a changed version over a network, you must offer its source too: set `VITE_SOURCE_URL` so that the links in the app point to it. The speech engine and its language packs are third-party files under their own licences: [client/speech/NOTICE](client/speech/NOTICE). Releases before 2026-12-29 were published under the MIT licence and stay available under it.

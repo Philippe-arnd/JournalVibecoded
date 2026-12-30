@@ -42,6 +42,14 @@ input::-webkit-credentials-auto-fill-button {
   position: absolute;
 }
 
+/* Live dictation: the words that may still change. */
+[data-dictation] {
+  opacity: 0.5;
+}
+[contenteditable][data-empty="true"]:has([data-dictation]:not(:empty))::before {
+  content: none;
+}
+
 /* Voice input stopped, transcript still coming: three dots right after the last word, in the
    text's own font and size, lit one after the other like a "typing" indicator. They are a real
    "..." painted through a three-stop gradient (background-clip: text); each stop's colour is a

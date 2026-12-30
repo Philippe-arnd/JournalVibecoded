@@ -39,7 +39,7 @@ features:
     success: voice_transcribed
     requires: [write-entry]
     server: ["POST /api/transcribe/"]
-    paths: ["client/src/components/VoiceInputButton.jsx", "server/src/routes/transcribe.ts"]
+    paths: ["client/src/components/VoiceInputButton.jsx", "client/src/components/LiveDictationSetting.jsx", "client/src/speech/**", "server/src/routes/transcribe.ts"]
   # /home opens on the timeline: a visit there is reading past entries.
   - key: timeline
     name: Read past entries (timeline)
